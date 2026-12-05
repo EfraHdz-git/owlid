@@ -144,6 +144,11 @@ func (s *Server) deviceEvents(w http.ResponseWriter, r *http.Request) {
 	wait = min(max(wait, 0), 50)
 	deadline := time.After(time.Duration(wait) * time.Second)
 	woken := false
+	// The device says which controls it last saw: if they changed (a stop
+	// or a resume between two polls, when no wake could reach it), answer
+	// at once instead of waiting out the poll.
+	// Older devices do not send it: they keep the wake-only behavior.
+	seen, sent := r.URL.Query().Get("controls"), r.URL.Query().Has("controls")
 	for {
 		woke := s.waitFor(d.ID) // registered before reading, so no decision is missed
 		pending, err := s.store.Undelivered(r.Context(), d.ID)
@@ -151,7 +156,8 @@ func (s *Server) deviceEvents(w http.ResponseWriter, r *http.Request) {
 			fail(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		if len(pending) > 0 || wait == 0 || woken { // a wake with no decision is a control change (a stop)
+		ctl := s.store.controls(r.Context(), d.ID)
+		if len(pending) > 0 || wait == 0 || woken || (sent && ctl.Tag() != seen) { // a wake with no decision is a control change (a stop)
 			out := make([]Decision, 0, len(pending))
 			for _, q := range pending {
 				d := Decision{RequestID: q.ID, DeviceID: q.DeviceID, Approved: q.Status == StatusApproved,
@@ -164,14 +170,15 @@ func (s *Server) deviceEvents(w http.ResponseWriter, r *http.Request) {
 				}
 				out = append(out, d)
 			}
-			writeJSON(w, map[string]any{"decisions": out, "controls": s.store.controls(r.Context(), d.ID)})
+			writeJSON(w, map[string]any{"decisions": out, "controls": ctl, "controls_tag": ctl.Tag()})
 			return
 		}
 		select {
 		case <-woke:
 			woken = true
 		case <-deadline:
-			writeJSON(w, map[string]any{"decisions": []Decision{}, "controls": s.store.controls(r.Context(), d.ID)})
+			ctl := s.store.controls(r.Context(), d.ID)
+			writeJSON(w, map[string]any{"decisions": []Decision{}, "controls": ctl, "controls_tag": ctl.Tag()})
 			return
 		case <-r.Context().Done():
 			return

@@ -2,6 +2,7 @@ package hub_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -115,5 +116,23 @@ func TestLongPollWakesOnDecision(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("long poll did not wake")
+	}
+}
+
+// A stop issued between two long polls (no wake can reach the device) is
+// delivered at once by the next poll that says which controls it last saw.
+func TestLongPollDeliversAMissedStop(t *testing.T) {
+	e := hubtest.NewEnv(t)
+	admin := e.Person("ad", "admin")
+	dev := e.Enroll(e.Person("jo", "junior"))
+	var first struct {
+		Tag string `json:"controls_tag"`
+	}
+	_ = json.Unmarshal(dev.Call(http.MethodGet, "/device/v1/events?wait=0&controls=", nil, 200), &first)
+	admin.Post("/api/console/devices/"+dev.ID+"/stop", map[string]any{"reason": "between polls"}, 200)
+	start := time.Now()
+	body := dev.Call(http.MethodGet, "/device/v1/events?wait=5&controls="+first.Tag, nil, 200)
+	if time.Since(start) > 2*time.Second || !strings.Contains(string(body), "between polls") {
+		t.Fatalf("the stop must arrive at once, not after the poll: %s after %s", body, time.Since(start))
 	}
 }
