@@ -1,7 +1,11 @@
 package hub
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
+	"net/http"
+	"os"
 	"strings"
 	"testing"
 )
@@ -66,7 +70,7 @@ func TestChatURLs(t *testing.T) {
 			t.Fatalf("%s: %v", kind, err)
 		}
 	}
-	if _, err := s.validChatURL("teams", "https://default123.environment.api.powerplatform.com/powerautomate/automations/direct/x"); err != nil {
+	if _, err := s.validChatURL("teams", "https://default123.e2.environment.api.powerplatform.com:443/powerautomate/automations/direct/x?sig=y"); err != nil {
 		t.Fatalf("new Power Automate host: %v", err)
 	}
 	bad := [][2]string{
@@ -83,4 +87,32 @@ func TestChatURLs(t *testing.T) {
 			t.Fatalf("%s %s must be refused", b[0], b[1])
 		}
 	}
+}
+
+// TestLiveChatCard posts sample cards to a real channel when asked:
+// OWLID_LIVE_CHAT=teams|slack and OWLID_LIVE_CHAT_URL=<webhook>. Skipped
+// otherwise (it is a manual check that a product renders the cards).
+func TestLiveChatCard(t *testing.T) {
+	kind, target := os.Getenv("OWLID_LIVE_CHAT"), os.Getenv("OWLID_LIVE_CHAT_URL")
+	if kind == "" || target == "" {
+		t.Skip("set OWLID_LIVE_CHAT and OWLID_LIVE_CHAT_URL to post to a real channel")
+	}
+	m := chatMsg{Title: "Approval needed: Force-pushing rewrites shared history.", Tone: "attention",
+		Text:  "Live test from Owlid. Agent text stays literal: [not a link](https://evil.example) <!channel> **not bold**",
+		Facts: [][2]string{{"Requester", "Demo Junior"}, {"Machine", "CodetrendLap"}, {"Risk", "high"}, {"Rule", "git.force_push"}},
+		Code:  "git push --force origin main", Link: "https://owlid.codetrend.com/console/requests", LinkLabel: "Open to decide"}
+	body := slackCard(m)
+	if kind == "teams" {
+		body = teamsCard(m)
+	}
+	res, err := http.Post(target, "application/json", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode >= 300 {
+		data, _ := io.ReadAll(res.Body)
+		t.Fatalf("HTTP %d: %s", res.StatusCode, data)
+	}
+	t.Logf("delivered: HTTP %d", res.StatusCode)
 }
