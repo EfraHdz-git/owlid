@@ -21,7 +21,6 @@ import (
 	"github.com/EfraHdz-git/owlid/internal/gateway"
 	"github.com/EfraHdz-git/owlid/internal/ipc"
 	"github.com/EfraHdz-git/owlid/internal/monitor"
-	"github.com/EfraHdz-git/owlid/internal/paths"
 )
 
 const mcpUsage = `usage:
@@ -43,7 +42,7 @@ Servers are configured in ~/.owlid/mcp.yaml:
 Every tool call goes through Owlid's policy, approvals and audit.`
 
 func mcpConfigPath() (string, error) {
-	dir, err := paths.Dir()
+	dir, err := supervisedDir() // a dead OWLID_HOME must not choose the servers
 	if err != nil {
 		return "", err
 	}

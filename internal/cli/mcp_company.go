@@ -20,7 +20,7 @@ import (
 type daemonCompany struct{ timeout int }
 
 func (daemonCompany) call(ctx context.Context, req ipc.Request, budget time.Duration) (ipc.Response, error) {
-	dir, err := paths.Dir()
+	dir, err := supervisedDir()
 	if err != nil {
 		return ipc.Response{}, err
 	}

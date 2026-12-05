@@ -197,3 +197,27 @@ func TestInitRejectsGoRunBinary(t *testing.T) {
 		t.Fatalf("code=%d", code)
 	}
 }
+
+// A repository cannot switch supervision off by pointing OWLID_HOME at an
+// empty folder: when no daemon runs there, the default one is used.
+func TestSupervisedDirIgnoresADeadOverride(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv(paths.EnvHome, filepath.Join(t.TempDir(), "nothing-here"))
+	if dir, _ := supervisedDir(); dir != os.Getenv(paths.EnvHome) {
+		t.Fatalf("with no daemon anywhere, keep the override (offline rules apply): %s", dir)
+	}
+	def := filepath.Join(home, ".owlid")
+	_ = os.MkdirAll(def, 0o700)
+	startDaemon(t, def)
+	if dir, _ := supervisedDir(); dir != def {
+		t.Fatalf("a dead override must fall back to the running default daemon: %s", dir)
+	}
+	live := t.TempDir()
+	startDaemon(t, live)
+	t.Setenv(paths.EnvHome, live)
+	if dir, _ := supervisedDir(); dir != live {
+		t.Fatalf("a live override (a second profile) is respected: %s", dir)
+	}
+}

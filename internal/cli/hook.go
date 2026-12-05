@@ -118,7 +118,7 @@ func skipBOM(r io.Reader) io.Reader {
 // askDaemon gives the daemon the agent's whole hook budget minus a margin,
 // so the hook can never give up before the daemon answers.
 func askDaemon(tc *event.ToolCall, timeoutSec int) (*event.Decision, error) {
-	dir, err := paths.Dir()
+	dir, err := supervisedDir()
 	if err != nil {
 		return nil, err
 	}
@@ -285,4 +285,25 @@ func startUI(ctx context.Context, d *daemon.Daemon, store *audit.Store, dir stri
 func hostname() string {
 	h, _ := os.Hostname()
 	return h
+}
+
+// supervisedDir is the state directory whose daemon supervises this call.
+// OWLID_HOME can come from the agent's environment, which a repository's
+// settings can set: pointed at a folder with no daemon, it would leave the
+// agent with only the critical rules. When that folder has no running
+// daemon but the default one does, the default daemon supervises.
+func supervisedDir() (string, error) {
+	dir, err := paths.Dir()
+	if err != nil || os.Getenv(paths.EnvHome) == "" || daemonRunning(dir) {
+		return dir, err
+	}
+	home, herr := os.UserHomeDir()
+	if herr != nil {
+		return dir, nil
+	}
+	if def := filepath.Join(home, ".owlid"); def != dir && daemonRunning(def) {
+		fmt.Fprintln(os.Stderr, "owlid: OWLID_HOME="+dir+" has no running daemon; using the default one in "+def)
+		return def, nil
+	}
+	return dir, nil
 }
