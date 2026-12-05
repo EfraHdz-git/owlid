@@ -7,9 +7,9 @@
 
 # Owlid
 
-**An open-source supervision layer for AI coding agents.** Rules settle the obvious, a lead agent triages the ambiguous, and humans are asked only about what is actually risky, wherever they are: the terminal, a phone (passkey page or WhatsApp), or their AI assistant (Claude, ChatGPT). Microsoft Teams and Slack are next.
+**An open-source supervision layer for AI coding agents.** Rules settle the obvious, a lead agent triages the ambiguous, and humans are asked only about what is actually risky, wherever they are: the terminal, a phone (passkey page or WhatsApp), or their AI assistant (Claude, ChatGPT), with alerts and cards in Microsoft Teams and Slack.
 
-> **Status: v1 rewrite in Go, phases 1 to 7 implemented; phase 8 (Teams and Slack) planned.** Local supervision works for Claude Code, Codex, Cursor and Antigravity CLI (live-validated on Windows). The hub routes risky actions to the right approvers, who are alerted on WhatsApp, Claude or ChatGPT and decide with a passkey, a WhatsApp button, a walk-up QR or from inside their AI assistant; devices verify high-risk approvals themselves, so even a compromised hub cannot approve them. A lead agent settles routine escalations within bounded authority, security monitoring correlates attacks across machines, and every decision is signed evidence. Demo: https://owlid.codetrend.com. Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Evaluation: [eval/README.md](eval/README.md). Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status: v1 rewrite in Go, phases 1 to 7 implemented, phase 8 step 1 (Teams and Slack channels) released in v1.0.** Local supervision works for Claude Code, Codex, Cursor and Antigravity CLI (live-validated on Windows). The hub routes risky actions to the right approvers, who are alerted on WhatsApp, Claude or ChatGPT and decide with a passkey, a WhatsApp button, a walk-up QR or from inside their AI assistant; devices verify high-risk approvals themselves, so even a compromised hub cannot approve them. A lead agent settles routine escalations within bounded authority, security monitoring correlates attacks across machines, and every decision is signed evidence. Demo: https://owlid.codetrend.com. Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Evaluation: [eval/README.md](eval/README.md). Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md).
 >
 > Owlid was previously developed as *Orchid*, a Python prototype for Claude Code only. That code is preserved under the [`v0-python`](https://github.com/EfraHdz-git/owlid/tree/v0-python) tag.
 
@@ -114,6 +114,7 @@ Codex and Antigravity ask you to trust a new hook once (`/hooks` inside each age
 | `owlid notify setup` | Phone notifications (ntfy, WhatsApp) |
 | `owlid audit verify\|tail` / `owlid replay` | Audit integrity and policy evaluation |
 | `owlid login <hub>` / `owlid logout` | Link this machine to a hub (routed approvals, passkeys) |
+| `owlid admin sign roster` | Admins: review the team roster changes on your own machine and sign them with your passkey (Windows) |
 | `owlid hub serve` / `owlid hub user add` / `owlid hub backup` | Run and administer a hub (people, devices, backups) |
 
 ## Documentation
