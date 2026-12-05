@@ -79,3 +79,26 @@ func TestAuditEscrow(t *testing.T) {
 	gap.Seq = 9
 	dev.Call(http.MethodPost, "/device/v1/audit", map[string]any{"heads": []audit.Head{gap}}, http.StatusConflict)
 }
+
+// A machine linked with a long local history reports all of it, in batches.
+func TestAuditEscrowLongHistory(t *testing.T) {
+	e := hubtest.NewEnv(t)
+	dev := e.Enroll(e.Person("ana", "staff"))
+	c, err := New(&Link{URL: e.Srv.URL, DeviceID: dev.ID, Token: dev.Token, User: dev.User, HubKey: e.KeyB64})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.http = &http.Client{Transport: e.Srv.Client().Transport}
+	_, key, _ := ed25519.GenerateKey(rand.Reader)
+	store := auditStore(t, key, 600)
+	if seq, err := c.UploadAudit(context.Background(), store); err != nil || seq != 600 {
+		t.Fatalf("long history: %d %v", seq, err)
+	}
+	// Older daemons send 500 heads at once; the hub accepts that size too.
+	more := auditStore(t, key, 500)
+	heads, _ := more.HeadsAfter(context.Background(), 0, 500)
+	dev2 := e.Enroll(e.Person("bo", "staff"))
+	pub := key.Public().(ed25519.PublicKey)
+	dev2.Call(http.MethodPost, "/device/v1/audit/key", map[string]string{"key": base64.StdEncoding.EncodeToString(pub)}, http.StatusOK)
+	dev2.Call(http.MethodPost, "/device/v1/audit", map[string]any{"heads": heads}, http.StatusOK)
+}

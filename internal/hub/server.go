@@ -328,7 +328,12 @@ func fail(w http.ResponseWriter, code int, msg string) {
 }
 
 func decode(r *http.Request, v any) error {
-	return json.NewDecoder(http.MaxBytesReader(nil, r.Body, 64<<10)).Decode(v)
+	return decodeMax(r, v, 64<<10)
+}
+
+// decodeMax decodes a JSON body of at most limit bytes.
+func decodeMax(r *http.Request, v any, limit int64) error {
+	return json.NewDecoder(http.MaxBytesReader(nil, r.Body, limit)).Decode(v)
 }
 
 // wake releases every long poll waiting for deviceID.

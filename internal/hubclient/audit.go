@@ -15,6 +15,9 @@ import (
 // auditEvery is how often the daemon reports its audit chain to the hub.
 const auditEvery = 5 * time.Minute
 
+// auditBatch heads per request: well under the hub's body limit.
+const auditBatch = 100
+
 // UploadAudit reports every audit entry the hub has not verified yet:
 // heads only (sequence, hashes, signatures), never the content.
 func (c *Client) UploadAudit(ctx context.Context, store *audit.Store) (int64, error) {
@@ -31,7 +34,7 @@ func (c *Client) UploadAudit(ctx context.Context, store *audit.Store) (int64, er
 		return 0, err
 	}
 	for {
-		heads, err := store.HeadsAfter(ctx, head.Seq, 500)
+		heads, err := store.HeadsAfter(ctx, head.Seq, auditBatch)
 		if err != nil {
 			return head.Seq, err
 		}
