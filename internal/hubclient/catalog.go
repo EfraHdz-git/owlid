@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/EfraHdz-git/owlid/internal/bundles"
@@ -18,7 +19,10 @@ import (
 
 // catalogRefresh is how often the daemon asks the hub whether the company
 // catalog or context changed (a 204 when it did not).
-var catalogRefresh = 30 * time.Second
+var catalogRefreshNS = func() *atomic.Int64 { v := new(atomic.Int64); v.Store(int64(30 * time.Second)); return v }()
+
+// catalogRefresh is read by running watchers; tests shorten it (atomically).
+func catalogRefresh() time.Duration { return time.Duration(catalogRefreshNS.Load()) }
 
 // fetchVersioned GETs path?known=<known> into out; it reports false on 204.
 func (c *Client) fetchVersioned(ctx context.Context, path string, known int, out any) (bool, error) {
@@ -122,7 +126,7 @@ func (c *Client) WatchCatalog(ctx context.Context, log *slog.Logger, apply func(
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(catalogRefresh):
+			case <-time.After(catalogRefresh()):
 			}
 			continue
 		case err != nil:
@@ -151,7 +155,7 @@ func (c *Client) WatchCatalog(ctx context.Context, log *slog.Logger, apply func(
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(catalogRefresh):
+		case <-time.After(catalogRefresh()):
 		}
 	}
 }

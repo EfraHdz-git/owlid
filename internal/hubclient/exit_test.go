@@ -30,8 +30,8 @@ import (
 // the company's tools, knowledge and guardrails for their profile;
 // removing them from the team takes all of it away in one action.
 func TestPhase4ExitNewDeveloperAndOffboarding(t *testing.T) {
-	catalogRefresh = 50 * time.Millisecond
-	t.Cleanup(func() { catalogRefresh = 30 * time.Second })
+	catalogRefreshNS.Store(int64(50 * time.Millisecond))
+	t.Cleanup(func() { catalogRefreshNS.Store(int64(30 * time.Second)) })
 	home, agents := t.TempDir(), t.TempDir()
 	t.Setenv(paths.EnvHome, home)
 	t.Setenv("OWLID_AGENT_HOME", agents)
