@@ -53,7 +53,7 @@ func (s *Server) validChatURL(kind, raw string) (string, error) {
 	if s.cfg.AllowPrivateWebhooks { // tests post to a local server
 		return u.String(), nil
 	}
-	if u.Scheme != "https" || u.Port() != "" {
+	if u.Scheme != "https" || (u.Port() != "" && u.Port() != "443") { // Power Automate URLs spell out :443
 		return "", errors.New("the webhook URL must be https")
 	}
 	host := strings.ToLower(u.Hostname())
