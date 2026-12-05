@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/EfraHdz-git/owlid/internal/approval"
 	"github.com/EfraHdz-git/owlid/internal/event"
@@ -116,7 +118,7 @@ func (s *Server) notifyPeople(ctx context.Context, req *Request, skip map[string
 	if o, err := s.store.User(ctx, req.OwnerID); err == nil {
 		owner = o.Display
 	}
-	action := truncate(fmt.Sprintf("%s (rule %s, %s risk).%s", rawAction(ar), ar.Hit.RuleID, req.Tier, leadNote(req)), 400)
+	action := templateParam(fmt.Sprintf("%s (rule %s, %s risk).%s", rawAction(ar), ar.Hit.RuleID, req.Tier, leadNote(req)), 400)
 	who := owner + " on " + device
 	wa, b := s.whatsAppClient(), s.cfg.Buttons
 	ns := s.store.Notifications(ctx)
@@ -158,7 +160,7 @@ func (s *Server) notifyPeople(ctx context.Context, req *Request, skip map[string
 		cfg.To = []string{u.Phone}
 		title, summary := "Owlid approval needed ("+req.Tier+")", reminderNote(req)+notify.DescribeLine(ar, device)+". Review and decide: "+s.cfg.URL+"/r/"+req.ID
 		if question {
-			title, summary = "Owlid: your agent is asking", reminderNote(req)+who+": "+truncate(numbered(questionsOf(req)), 600)+" Answer it: "+s.cfg.URL+"/r/"+req.ID
+			title, summary = "Owlid: your agent is asking", reminderNote(req)+who+": "+templateParam(numbered(questionsOf(req)), 600)+" Answer it: "+s.cfg.URL+"/r/"+req.ID
 		}
 		if err := notify.NewWhatsApp(cfg, device).Message(ctx, title, summary); err != nil {
 			s.log.Error("whatsapp notify failed", "user", u.Name, "err", err)
@@ -178,7 +180,7 @@ func (s *Server) approvalTemplate(u *User, req *Request, who, action string) map
 	payload := func(act string) map[string]any {
 		return map[string]any{"type": "payload", "payload": s.signer.ButtonPayload(act, req.ID, u.Phone)}
 	}
-	body := map[string]any{"type": "body", "parameters": []map[string]any{{"type": "text", "text": who}, {"type": "text", "text": truncate(reminderNote(req)+action, 400)}}}
+	body := map[string]any{"type": "body", "parameters": []map[string]any{{"type": "text", "text": who}, {"type": "text", "text": templateParam(reminderNote(req)+action, 400)}}}
 	url := func(i int) map[string]any {
 		return map[string]any{"type": "button", "sub_type": "url", "index": fmt.Sprint(i), "parameters": []map[string]any{{"type": "text", "text": req.ID}}}
 	}
@@ -204,11 +206,23 @@ func (s *Server) deviceName(ctx context.Context, req *Request) string {
 	return "a device"
 }
 
+// truncate shortens s to at most n bytes without splitting a character.
 func truncate(s string, n int) string {
 	if len(s) <= n {
 		return s
 	}
-	return s[:n-3] + "..."
+	cut := n - 3
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "..."
+}
+
+// templateParam is text for a WhatsApp template parameter, which may not
+// contain newlines, tabs or runs of spaces (Meta refuses the message): a
+// multi-line command or question is put on one line.
+func templateParam(s string, n int) string {
+	return truncate(strings.Join(strings.Fields(s), " "), n)
 }
 
 type relayed struct {
