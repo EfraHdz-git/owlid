@@ -60,12 +60,24 @@ Every decision lands in a tamper-evident audit log (hash chain plus Ed25519 sign
 
 ## Quick start
 
-Requires Go 1.26 or newer.
+Install the signed release binary (no admin rights needed). The scripts check the archive's SHA-256 against the release's `checksums.txt`, and its cosign signature when cosign is installed.
 
 ```sh
-go install github.com/EfraHdz-git/owlid/cmd/owlid@rewrite/go
+# macOS, Linux
+curl -fsSL https://raw.githubusercontent.com/EfraHdz-git/owlid/main/install.sh | sh
+```
 
-owlid service install        # start the daemon now and at every logon
+```powershell
+# Windows
+irm https://raw.githubusercontent.com/EfraHdz-git/owlid/main/install.ps1 | iex
+```
+
+Owlid's own policy treats "download and pipe to a shell" as high risk, so you may prefer to download the script, read it, then run it (`curl -fsSLO .../install.sh && less install.sh && sh install.sh`). Or build from source with Go 1.26+: `go install github.com/EfraHdz-git/owlid/cmd/owlid@latest`.
+
+Then:
+
+```sh
+owlid service install        # start the daemon (and the tray icon) now and at every logon
 owlid init claude-code       # also: codex, cursor, antigravity
 owlid doctor                 # every installed agent should report ok
 

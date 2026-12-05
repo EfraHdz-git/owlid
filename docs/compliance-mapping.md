@@ -76,4 +76,5 @@ Two halves, so every release is checked against the adversarial set:
 1. **Senior, staff and admin profiles allow some dangerous actions without review** (senior 2, staff 5, admin 15 of 19 in the adversarial set), such as a typosquatted package. This is the trade those profiles make for less friction; the release gate stops it from growing. A company that wants none should use junior or a custom profile.
 2. **Upstream company tool secrets are long-lived.** Devices hold them only on 15-minute leases, but the secret itself is rotated by its provider, not by Owlid. Minting short-lived upstream tokens needs each provider's token exchange.
 3. **A local administrator can remove Owlid.** Managed settings make removal visible (posture report, unsupervised session, machine gone quiet), not impossible. Prevention needs MDM or an endpoint agent.
-4. **Owlid sees actions, not intent.** A harmful plan made only of allowed steps is caught by hunts and drift, not by policy.
+4. **Passkey prompts run in pages the hub serves.** Devices verify every signature against the pinned roster and announce roster changes, but a compromised hub could misrepresent what is being signed. A local signing command is planned (ARCHITECTURE 12.4).
+5. **Owlid sees actions, not intent.** A harmful plan made only of allowed steps is caught by hunts and drift, not by policy.
