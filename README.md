@@ -13,6 +13,16 @@
 >
 > Owlid was previously developed as *Orchid*, a Python prototype for Claude Code only. That code is preserved under the [`v0-python`](https://github.com/EfraHdz-git/owlid/tree/v0-python) tag.
 
+## Screenshots
+
+The console: what agents asked for and how it was decided, every escalation, security findings and the company's tools and policy.
+
+![Owlid console overview](docs/images/console-overview.png)
+
+![Requests across the team](docs/images/console-requests.png)
+
+<img src="docs/images/phone-request.png" alt="A high-risk request on a phone: only the approvers can decide it, with a passkey" width="300">
+
 ## Why
 
 Developers now run many agents at once (Claude Code, Codex, Cursor, Antigravity) across several machines. Each one either interrupts constantly or runs with permissions nobody is watching. Owlid sits on the hooks those agents already expose and makes one decision per action:
