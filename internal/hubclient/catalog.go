@@ -115,13 +115,16 @@ func (c *Client) WatchCatalog(ctx context.Context, log *slog.Logger, apply func(
 		cat, err := c.FetchCatalog(ctx, known)
 		switch {
 		case errors.Is(err, ErrRevoked):
-			if known != -2 { // offboarded: withdraw the company's tools and knowledge once
+			if known != -2 { // offboarded: withdraw the company's tools once
 				apply(gateway.CompanyCatalog{Version: -2})
-				if applyContext != nil {
-					applyContext(bundles.Context{Version: -2, Bundles: []bundles.Bundle{}})
-				}
 				known, knownCtx, last = -2, -2, nil
 				log.Warn("removed from the hub: company tools and knowledge withdrawn from this machine's agents")
+			}
+			if applyContext != nil {
+				// Every round, not once: a removal that failed (a file held
+				// open by an editor on Windows) is retried; unchanged files
+				// are not rewritten.
+				applyContext(bundles.Context{Version: -2, Bundles: []bundles.Bundle{}})
 			}
 			select {
 			case <-ctx.Done():

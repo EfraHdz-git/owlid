@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -275,13 +276,15 @@ func (s *Server) oauthToken(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case "refresh_token":
-		uid, cid, _, err := s.store.TokenUser(ctx, r.PostForm.Get("refresh_token"), "refresh")
+		uid, cid, err := s.store.useRefresh(ctx, r.PostForm.Get("refresh_token"))
+		if errors.Is(err, errRefreshReused) {
+			s.refreshReused(ctx, uid, cid)
+		}
 		if err != nil || (clientID != "" && cid != clientID) {
 			oauthError(w, http.StatusBadRequest, "invalid_grant", "the refresh token is invalid or expired")
 			return
 		}
 		userID, clientID = uid, cid
-		_, _ = s.store.db.ExecContext(ctx, `DELETE FROM oauth_tokens WHERE token_hash=?`, HashSecret(r.PostForm.Get("refresh_token"))) // rotation
 	default:
 		oauthError(w, http.StatusBadRequest, "unsupported_grant_type", "use authorization_code or refresh_token")
 		return
@@ -294,4 +297,49 @@ func (s *Server) oauthToken(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, map[string]any{"access_token": access, "token_type": "Bearer", "expires_in": int(accessTTL.Seconds()),
 		"refresh_token": refresh, "scope": oauthScope})
+}
+
+// Refresh tokens rotate: each one works once. A used one is kept, marked,
+// until it expires, so presenting it again is noticed: that means it was
+// copied (a stolen token used after the real client, or the reverse), and
+// every token of that person and client is revoked.
+
+var errRefreshReused = errors.New("refresh token reused")
+
+// useRefresh spends a refresh token atomically and returns its owner.
+func (s *Store) useRefresh(ctx context.Context, token string) (userID, clientID string, err error) {
+	h, now := HashSecret(token), s.now().Unix()
+	res, err := s.db.ExecContext(ctx, `UPDATE oauth_tokens SET kind='refresh-used' WHERE token_hash=? AND kind='refresh' AND expires>?`, h, now)
+	if err != nil {
+		return "", "", err
+	}
+	n, _ := res.RowsAffected()
+	var kind string
+	if s.db.QueryRowContext(ctx, `SELECT user_id, client_id, kind FROM oauth_tokens WHERE token_hash=? AND expires>?`, h, now).Scan(&userID, &clientID, &kind) != nil {
+		return "", "", ErrNotFound
+	}
+	if n == 0 && kind == "refresh-used" {
+		return userID, clientID, errRefreshReused
+	}
+	if n == 0 {
+		return "", "", ErrNotFound
+	}
+	return userID, clientID, nil
+}
+
+// refreshReused revokes the person's tokens for that client and tells the
+// security group.
+func (s *Server) refreshReused(ctx context.Context, userID, clientID string) {
+	_, _ = s.store.db.ExecContext(ctx, `DELETE FROM oauth_tokens WHERE user_id=? AND client_id=?`, userID, clientID)
+	name := userID
+	if u, err := s.store.User(ctx, userID); err == nil {
+		name = u.Name
+	}
+	data, _ := json.Marshal(map[string]any{"client_id": clientID, "user": name})
+	f := StoredFinding{Kind: "oauth_token_reuse", Severity: "high", OwnerID: userID, Data: data, Status: "open", Created: s.store.now(),
+		Summary: fmt.Sprintf("A used refresh token of %s's AI assistant connection was presented again: it was probably copied. Every token of that connection was revoked; %s must connect the assistant again.", name, name)}
+	if f, ok := s.raiseOnce(ctx, "oauth-reuse:"+userID+":"+clientID, f); ok {
+		go s.announceFindings(context.WithoutCancel(ctx), []StoredFinding{f})
+	}
+	s.log.Warn("oauth refresh token reused: connection revoked", "user", name, "client", clientID)
 }

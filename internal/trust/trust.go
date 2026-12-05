@@ -5,8 +5,6 @@
 package trust
 
 import (
-	"bytes"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -16,8 +14,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-
-	"github.com/go-webauthn/webauthn/protocol/webauthncose"
 
 	"github.com/EfraHdz-git/owlid/internal/approval"
 	"github.com/EfraHdz-git/owlid/internal/hub"
@@ -242,44 +238,19 @@ func find(r *hub.Roster, credID string) (hub.RosterEntry, hub.RosterCred, bool) 
 	return hub.RosterEntry{}, hub.RosterCred{}, false
 }
 
-// verify checks a WebAuthn assertion: type, challenge, origin, relying
-// party, user presence and verification, and the signature.
+// verify checks a WebAuthn assertion against this hub's origin (see
+// hub.VerifyAssertion).
 func (s *Store) verify(cred hub.RosterCred, challenge []byte, a hub.Assertion) error {
-	dec := base64.RawURLEncoding.DecodeString
-	cdj, err1 := dec(a.ClientDataJSON)
-	ad, err2 := dec(a.AuthenticatorData)
-	sig, err3 := dec(a.Signature)
-	cose, err4 := base64.StdEncoding.DecodeString(cred.PublicKey)
-	if err := errors.Join(err1, err2, err3, err4); err != nil {
-		return errors.New("malformed assertion")
+	return hub.VerifyAssertion(s.origin, s.rpID, cred, challenge, a)
+}
+
+// Pinned is a copy of the trusted roster (nil when none is pinned yet).
+func (s *Store) Pinned() *hub.Roster {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.roster == nil {
+		return nil
 	}
-	var cd struct {
-		Type, Challenge, Origin string
-	}
-	if json.Unmarshal(cdj, &cd) != nil || cd.Type != "webauthn.get" {
-		return errors.New("not an assertion")
-	}
-	if cd.Challenge != base64.RawURLEncoding.EncodeToString(challenge) {
-		return errors.New("the assertion is for something else")
-	}
-	if cd.Origin != s.origin {
-		return errors.New("the assertion was made on another site")
-	}
-	rp := sha256.Sum256([]byte(s.rpID))
-	if len(ad) < 37 || !bytes.Equal(ad[:32], rp[:]) {
-		return errors.New("the assertion is for another relying party")
-	}
-	if ad[32]&0x01 == 0 || ad[32]&0x04 == 0 {
-		return errors.New("the approver was not verified (no biometric or PIN)")
-	}
-	key, err := webauthncose.ParsePublicKey(cose)
-	if err != nil {
-		return errors.New("unusable public key in roster")
-	}
-	ch := sha256.Sum256(cdj)
-	ok, err := webauthncose.VerifySignature(key, append(append([]byte{}, ad...), ch[:]...), sig)
-	if err != nil || !ok {
-		return errors.New("bad passkey signature")
-	}
-	return nil
+	r := *s.roster
+	return &r
 }

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -57,6 +58,9 @@ func (f *fakeWA) payloads(t *testing.T, phone string) map[string]string {
 				p := comp["parameters"].([]any)[0].(map[string]any)["payload"].(string)
 				out[strings.Split(p, ":")[1]] = p
 			}
+			if len(out) == 0 {
+				continue // a template without buttons (a notice): keep looking
+			}
 			f.mu.Unlock()
 			return out
 		}
@@ -67,9 +71,12 @@ func (f *fakeWA) payloads(t *testing.T, phone string) map[string]string {
 	return nil
 }
 
+var relayN int
+
 func relay(t *testing.T, e *hubtest.Env, from, payload string, secret string) int {
 	t.Helper()
-	body, _ := json.Marshal(map[string]any{"replies": []map[string]string{{"from": from, "payload": payload, "message_id": "wamid.in"}}})
+	relayN++ // real message ids are unique; the hub applies each one once
+	body, _ := json.Marshal(map[string]any{"replies": []map[string]string{{"from": from, "payload": payload, "message_id": fmt.Sprintf("wamid.in.%d", relayN)}}})
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write(body)
 	req, _ := http.NewRequest(http.MethodPost, e.Srv.URL+"/whatsapp/v1/relay", bytes.NewReader(body))
@@ -148,5 +155,41 @@ func TestWhatsAppButtonsCannotApproveHighRisk(t *testing.T) {
 	relay(t, e, "5213329340419", p["deny"], relaySecret)
 	if ds := dev.Decisions(); len(ds) != 1 || ds[0].Approved {
 		t.Fatalf("deny by button: %+v", ds)
+	}
+}
+
+// A captured relay body sent again does nothing: each WhatsApp message id
+// is applied once.
+func TestWhatsAppRelayReplayIgnored(t *testing.T) {
+	e, wa := buttonsEnv(t)
+	const phone = "523329340419"
+	e.PersonWithPhone("st", "staff", phone)
+	dev := e.Enroll(e.Person("jo", "junior"))
+	dev.EscalateTier("rp-1", event.TierMedium, "@staff")
+	deny := wa.payloads(t, phone)["deny"]
+	body, _ := json.Marshal(map[string]any{"replies": []map[string]string{{"from": phone, "payload": deny, "message_id": "wamid.same"}}})
+	send := func() {
+		mac := hmac.New(sha256.New, []byte(relaySecret))
+		mac.Write(body)
+		req, _ := http.NewRequest(http.MethodPost, e.Srv.URL+"/whatsapp/v1/relay", bytes.NewReader(body))
+		req.Header.Set("X-Owlid-Relay-Signature", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+		res, err := e.Srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+	}
+	send()
+	send()
+	n := 0
+	wa.mu.Lock()
+	for _, m := range wa.sent {
+		if m["to"] == phone && m["type"] == "text" {
+			n++
+		}
+	}
+	wa.mu.Unlock()
+	if n != 1 {
+		t.Fatalf("the replayed tap must be ignored (one reply, not %d)", n)
 	}
 }

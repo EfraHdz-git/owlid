@@ -2,6 +2,7 @@ package hubclient
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -125,4 +126,22 @@ func (c *Client) OnRosterChange(fn func(version int, admins []string)) {
 	c.hooksMu.Lock()
 	defer c.hooksMu.Unlock()
 	c.onRosterFn = fn
+}
+
+// RosterDraft fetches the exact roster bytes the hub would have an admin
+// sign next (owlid admin sign roster).
+func (c *Client) RosterDraft(ctx context.Context) ([]byte, error) {
+	var out struct {
+		Roster string `json:"roster"`
+	}
+	if err := c.call(ctx, c.http, http.MethodGet, "/device/v1/roster/draft", nil, &out); err != nil {
+		return nil, err
+	}
+	return base64.StdEncoding.DecodeString(out.Roster)
+}
+
+// SignRoster posts a roster signed on this machine.
+func (c *Client) SignRoster(ctx context.Context, roster []byte, a hub.Assertion) error {
+	return c.call(ctx, c.http, http.MethodPost, "/device/v1/roster/sign",
+		map[string]any{"roster": base64.StdEncoding.EncodeToString(roster), "assertion": a}, nil)
 }

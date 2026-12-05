@@ -110,7 +110,7 @@ func OpenStore(dir string) (*Store, error) {
 	}
 	_, _ = db.Exec(`ALTER TABLE devices ADD COLUMN audit_key TEXT NOT NULL DEFAULT ''`)
 	_, _ = db.Exec(`ALTER TABLE devices ADD COLUMN audit_reported INTEGER NOT NULL DEFAULT 0`)
-	if _, err := db.Exec(rosterSchema + auditSchema + oauthSchemaSQL + mcpCodesSchema + eventsSchema + settingsSchema + catalogSchema + bundlesSchema + securitySchema + availabilitySchema + quorumSchema + usageSchema + profilesSchema + canarySchema + postureSchema + huntSchema + containmentSchema + leaseSchema + deviceMCPSchema + spotSchema); err != nil {
+	if _, err := db.Exec(rosterSchema + auditSchema + oauthSchemaSQL + mcpCodesSchema + eventsSchema + settingsSchema + catalogSchema + bundlesSchema + securitySchema + availabilitySchema + quorumSchema + usageSchema + profilesSchema + canarySchema + postureSchema + huntSchema + containmentSchema + leaseSchema + deviceMCPSchema + spotSchema + relaySeenSchema); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("hub schema: %w", err)
 	}
@@ -302,10 +302,12 @@ func (s *Store) Backup(ctx context.Context, path string) error {
 	return err
 }
 
-// Purge deletes expired invites, sessions and device codes.
+// Purge deletes expired invites, sessions, device codes, OAuth tokens and
+// codes, WhatsApp approval codes, and relayed message ids older than a day.
 func (s *Store) Purge(ctx context.Context) {
 	now := s.now().Unix()
-	for _, t := range []string{"invites", "sessions", "device_codes"} {
+	for _, t := range []string{"invites", "sessions", "device_codes", "oauth_tokens", "oauth_codes", "mcp_codes"} { // fixed names
 		_, _ = s.db.ExecContext(ctx, `DELETE FROM `+t+` WHERE expires<=?`, now)
 	}
+	_, _ = s.db.ExecContext(ctx, `DELETE FROM relay_seen WHERE at<=?`, now-86400)
 }

@@ -104,6 +104,13 @@ func (s *Server) mcpHandler() http.Handler {
 			return s.mcpRun(ctx, req, func(u *User) (string, error) { return s.mcpDecide(ctx, u, in.ID, true, in.Code, "") })
 		})
 
+	mcp.AddTool(srv, &mcp.Tool{Name: "answer", Description: "Answer a question an agent asked the user (low/medium risk). Pass the user's choice for each " +
+		"question, using the exact option text from explain or inbox. Call without code to send the user a WhatsApp code that names the answers, then call " +
+		"again with the same answers and the code. High-risk questions are answered at the agent's own prompt."},
+		func(ctx context.Context, req *mcp.CallToolRequest, in answerIn) (*mcp.CallToolResult, any, error) {
+			return s.mcpRun(ctx, req, func(u *User) (string, error) { return s.mcpAnswer(ctx, u, in) })
+		})
+
 	s.addCard(srv)
 	// The SDK's DNS-rebinding guard refuses a non-loopback Host when the
 	// listener is on loopback, which is always the case behind nginx; the
@@ -268,13 +275,13 @@ func (s *Server) mcpDecideVia(ctx context.Context, u *User, id string, approve b
 		return fmt.Sprintf("This is %s risk, so it can only be approved with the user's passkey. Give the user this link: %s/r/%s", r.Tier, s.cfg.URL, r.ID), nil
 	}
 	if approve && code == "" {
-		if err := s.sendApprovalCode(ctx, u, r); err != nil {
+		if err := s.sendCode(ctx, u, r, "approve", "approves request "+r.ID); err != nil {
 			return "", err
 		}
 		return "A 6-digit code was sent to the user's WhatsApp. Ask the user for it (only they can see it), then call approve again with the code.", nil
 	}
 	if approve {
-		if err := s.checkApprovalCode(ctx, u, r.ID, code); err != nil {
+		if err := s.checkCode(ctx, u, r.ID, code, "approve"); err != nil {
 			return "", err
 		}
 	}
@@ -297,7 +304,10 @@ func (s *Server) record(ctx context.Context, r *Request, approved bool, u *User,
 	return nil
 }
 
-func (s *Server) sendApprovalCode(ctx context.Context, u *User, r *Request) error {
+// sendCode sends a one-time code to the person's WhatsApp. The code is
+// bound to what it confirms (binding: "approve", or the exact answers), so
+// an assistant cannot ask for one thing and apply the code to another.
+func (s *Server) sendCode(ctx context.Context, u *User, r *Request, binding, what string) error {
 	if u.Phone == "" || s.cfg.WhatsApp == nil {
 		return fmt.Errorf("no WhatsApp number is set for %s; approve with the passkey at %s/r/%s", u.Name, s.cfg.URL, r.ID)
 	}
@@ -308,17 +318,17 @@ func (s *Server) sendApprovalCode(ctx context.Context, u *User, r *Request) erro
 	code := fmt.Sprintf("%06d", n.Int64())
 	if _, err := s.store.db.ExecContext(ctx, `INSERT INTO mcp_codes (request_id,user_id,code_hash,expires,attempts) VALUES (?,?,?,?,0)
 		ON CONFLICT(request_id,user_id) DO UPDATE SET code_hash=excluded.code_hash, expires=excluded.expires`, // attempts carry over: a resend buys no guesses
-		r.ID, u.ID, HashSecret(r.ID+":"+code), time.Now().Add(mcpCodeTTL).Unix()); err != nil {
+		r.ID, u.ID, HashSecret(r.ID+":"+code+":"+binding), time.Now().Add(mcpCodeTTL).Unix()); err != nil {
 		return err
 	}
 	cfg := *s.cfg.WhatsApp
 	cfg.To = []string{u.Phone}
-	msg := fmt.Sprintf("Code %s approves request %s on %s. Give it to your AI assistant only if you asked it to approve this. Expires in 10 minutes.",
-		code, r.ID, s.deviceName(ctx, r))
+	msg := fmt.Sprintf("Code %s %s on %s. Give it to your AI assistant only if you asked it to do this. Expires in 10 minutes.",
+		code, what, s.deviceName(ctx, r))
 	return notify.NewWhatsApp(cfg, "").Message(ctx, "Owlid approval code", msg)
 }
 
-func (s *Server) checkApprovalCode(ctx context.Context, u *User, reqID, code string) error {
+func (s *Server) checkCode(ctx context.Context, u *User, reqID, code, binding string) error {
 	// Spend an attempt first, atomically: parallel guesses cannot exceed
 	// the limit, and the limit holds across resends.
 	res, err := s.store.db.ExecContext(ctx, `UPDATE mcp_codes SET attempts=attempts+1 WHERE request_id=? AND user_id=? AND attempts<? AND expires>=?`,
@@ -335,7 +345,7 @@ func (s *Server) checkApprovalCode(ctx context.Context, u *User, reqID, code str
 	if err := s.store.db.QueryRowContext(ctx, `SELECT code_hash FROM mcp_codes WHERE request_id=? AND user_id=?`, reqID, u.ID).Scan(&hash); err != nil {
 		return errors.New("no code was sent for this request; call approve without a code first")
 	}
-	if HashSecret(reqID+":"+strings.TrimSpace(code)) != hash {
+	if HashSecret(reqID+":"+strings.TrimSpace(code)+":"+binding) != hash {
 		return errors.New("wrong code")
 	}
 	_, _ = s.store.db.ExecContext(ctx, `DELETE FROM mcp_codes WHERE request_id=? AND user_id=?`, reqID, u.ID)
