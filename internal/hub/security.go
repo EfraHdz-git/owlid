@@ -274,6 +274,7 @@ func (s *Server) announceFindings(ctx context.Context, fs []StoredFinding) {
 		s.companyEvent(ctx, ns, "owlid.finding", "fnd_"+strings.ReplaceAll(f.ID, "-", "_"), f.Created,
 			map[string]any{"id": f.ID, "kind": f.Kind, "severity": f.Severity, "summary": f.Summary, "device": devices[f.DeviceID], "owner": names[f.OwnerID], "detail": f.Data})
 		s.otelFinding(ctx, f)
+		s.chatFinding(ctx, f, where)
 		s.log.Info("finding announced", "id", f.ID, "kind", f.Kind, "severity", f.Severity, "to", len(team))
 	}
 }

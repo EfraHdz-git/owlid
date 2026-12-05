@@ -187,6 +187,7 @@ func (s *Server) containmentChanged(ctx context.Context, by *User, stop bool, de
 	s.log.Warn("agents "+what, "where", where, "by", by.Name, "reason", reason)
 	s.otelLog(ctx, "owlid.containment", map[bool]string{true: "critical", false: "low"}[stop], "Agents "+what+" on "+where+" by "+by.Name,
 		map[string]any{"owlid.containment": what, "owlid.where": where, "owlid.by": by.Name, "owlid.reason": reason})
+	s.chatContainment(ctx, by.Display, what, where, reason)
 	users, _ := s.store.Users(ctx)
 	ns := s.store.Notifications(ctx)
 	text := "Owlid: agents " + what + " on " + where + " by " + by.Name + "."
