@@ -2,6 +2,8 @@ package gateway
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -9,6 +11,7 @@ import (
 	"path"
 	"reflect"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -63,6 +66,65 @@ type CompanyServerView struct {
 	Held            map[string]string `json:"held,omitempty"`
 	NeedsCredential bool              `json:"needs_credential,omitempty"`
 	Error           string            `json:"error,omitempty"`
+	// Pending is a command the developer has not allowed yet.
+	Pending *PendingCommand `json:"pending,omitempty"`
+}
+
+// PendingCommand is a company server's program, waiting for the developer.
+type PendingCommand struct {
+	Command string   `json:"command"`
+	Args    []string `json:"args,omitempty"`
+	Digest  string   `json:"digest"`
+}
+
+// CommandDigest identifies a command server's program and arguments.
+func CommandDigest(command string, args []string) string {
+	h := sha256.Sum256([]byte(command + "\x00" + strings.Join(args, "\x00")))
+	return hex.EncodeToString(h[:])
+}
+
+// trusted reports whether up may start; a command server waiting for the
+// developer records why.
+func (c *Company) trusted(up *companyUp) bool {
+	if up.def.Command == "" {
+		return true
+	}
+	d := CommandDigest(up.def.Command, up.def.Args)
+	if c.Trusted != nil && c.Trusted(up.def.Name, d) {
+		return true
+	}
+	up.mu.Lock()
+	up.pending = &PendingCommand{Command: up.def.Command, Args: up.def.Args, Digest: d}
+	up.err = "this company server runs a program on your machine; review it and allow it with: owlid mcp trust " + up.def.Name
+	up.mu.Unlock()
+	return false
+}
+
+// Retry starts command servers the developer has since allowed.
+func (c *Company) Retry(ctx context.Context) {
+	c.mu.Lock()
+	var waiting []*companyUp
+	for _, up := range c.ups {
+		up.mu.Lock()
+		if up.pending != nil && up.session == nil {
+			waiting = append(waiting, up)
+		}
+		up.mu.Unlock()
+	}
+	c.mu.Unlock()
+	for _, up := range waiting {
+		if !c.trusted(up) {
+			continue
+		}
+		up.mu.Lock()
+		up.pending, up.err = nil, ""
+		up.mu.Unlock()
+		if err := c.connect(ctx, up); err != nil {
+			up.mu.Lock()
+			up.err = err.Error()
+			up.mu.Unlock()
+		}
+	}
 }
 
 // Company keeps the company servers connected.
@@ -72,6 +134,11 @@ type Company struct {
 	// Lease borrows a leased server's credential from the hub for the
 	// agent session that needs it (leases.go).
 	Lease func(ctx context.Context, server, session string) (map[string]string, time.Time, error)
+	// Trusted says whether the developer allowed this command (by digest)
+	// to run on this machine (owlid mcp trust). Company servers that run a
+	// program never start without it: the hub must not be able to run
+	// code on every machine.
+	Trusted func(server, digest string) bool
 
 	mu      sync.Mutex
 	version int
@@ -86,6 +153,7 @@ type companyUp struct {
 	held    map[string]string
 	err     string
 	lease   lease
+	pending *PendingCommand
 }
 
 func (c *Company) log() *slog.Logger {
@@ -125,7 +193,7 @@ func (c *Company) Apply(ctx context.Context, cat CompanyCatalog) {
 	c.version = cat.Version
 	c.mu.Unlock()
 	for _, up := range start {
-		if up.def.NeedsCredential {
+		if up.def.NeedsCredential || !c.trusted(up) {
 			continue
 		}
 		if err := c.connect(ctx, up); err != nil {
@@ -144,7 +212,7 @@ func (c *Company) connect(ctx context.Context, up *companyUp) error {
 			HTTPClient: &http.Client{Transport: leaseTransport{c: c, up: up, next: http.DefaultTransport}}}
 	} else {
 		var err error
-		if t, err = (Server{Command: up.def.Command, Args: up.def.Args, URL: up.def.URL, Headers: up.def.Headers}).Transport(); err != nil {
+		if t, err = (Server{Command: up.def.Command, Args: up.def.Args, URL: up.def.URL, Headers: up.def.Headers, Literal: true}).Transport(); err != nil {
 			return err
 		}
 	}
@@ -238,7 +306,7 @@ func (c *Company) List() CompanyListing {
 	for _, up := range c.ups {
 		up.mu.Lock()
 		out.Servers = append(out.Servers, CompanyServerView{Name: up.def.Name, Title: up.def.Title, Tools: up.tools,
-			Held: up.held, NeedsCredential: up.def.NeedsCredential, Error: up.err})
+			Held: up.held, NeedsCredential: up.def.NeedsCredential, Error: up.err, Pending: up.pending})
 		up.mu.Unlock()
 	}
 	sort.Slice(out.Servers, func(i, j int) bool { return out.Servers[i].Name < out.Servers[j].Name })

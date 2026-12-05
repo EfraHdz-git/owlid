@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/EfraHdz-git/owlid/internal/bundles"
@@ -18,7 +19,10 @@ import (
 
 // catalogRefresh is how often the daemon asks the hub whether the company
 // catalog or context changed (a 204 when it did not).
-var catalogRefresh = 30 * time.Second
+var catalogRefreshNS = func() *atomic.Int64 { v := new(atomic.Int64); v.Store(int64(30 * time.Second)); return v }()
+
+// catalogRefresh is read by running watchers; tests shorten it (atomically).
+func catalogRefresh() time.Duration { return time.Duration(catalogRefreshNS.Load()) }
 
 // fetchVersioned GETs path?known=<known> into out; it reports false on 204.
 func (c *Client) fetchVersioned(ctx context.Context, path string, known int, out any) (bool, error) {
@@ -83,13 +87,13 @@ func (c *Client) verifyContext(dc DeviceContext) (bundles.Context, []string) {
 	for _, db := range dc.Bundles {
 		var f hub.SignedBundleForm
 		err := errors.New("no trusted team roster on this device")
-		if c.trust != nil {
-			err = c.trust.VerifyBundle(db.Signed, db.Signer, db.Assertion)
+		if c.getTrust() != nil {
+			err = c.getTrust().VerifyBundle(db.Signed, db.Signer, db.Assertion)
 		}
 		if err == nil {
 			err = json.Unmarshal(db.Signed, &f)
 		}
-		if err == nil && (f.V != "owlid-bundle/v1" || f.Name != db.Name || f.Revision != db.Revision || f.Hub != c.trust.Origin()) {
+		if err == nil && (f.V != "owlid-bundle/v1" || f.Name != db.Name || f.Revision != db.Revision || f.Hub != c.getTrust().Origin()) {
 			err = errors.New("signed form does not match")
 		}
 		if err != nil {
@@ -122,7 +126,7 @@ func (c *Client) WatchCatalog(ctx context.Context, log *slog.Logger, apply func(
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(catalogRefresh):
+			case <-time.After(catalogRefresh()):
 			}
 			continue
 		case err != nil:
@@ -151,7 +155,7 @@ func (c *Client) WatchCatalog(ctx context.Context, log *slog.Logger, apply func(
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(catalogRefresh):
+		case <-time.After(catalogRefresh()):
 		}
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -268,4 +269,29 @@ func TestCardStatus(t *testing.T) {
 		t.Fatalf("after passkey approval: %s", got)
 	}
 	_ = other
+}
+
+// The WhatsApp code gives five guesses per request in total: resending a
+// code does not reset them, so the six-digit code cannot be brute-forced.
+func TestMCPApprovalCodeCannotBeBruteForced(t *testing.T) {
+	e, wa := buttonsEnv(t)
+	junior := e.Person("jo", "junior")
+	staff := e.PersonWithPhone("st", "staff", "523329340419")
+	dev := e.Enroll(junior)
+	access, _ := connect(t, e, staff)
+	s := session(t, e, access)
+	dev.EscalateTier("bf-1", event.TierMedium, "@staff")
+
+	call(t, s, "approve", map[string]any{"id": "bf-1"})
+	_ = waCode(t, wa)
+	for i := range 5 {
+		if _, isErr := call(t, s, "approve", map[string]any{"id": "bf-1", "code": fmt.Sprintf("99999%d", i)}); !isErr {
+			t.Fatal("a wrong code was accepted")
+		}
+	}
+	call(t, s, "approve", map[string]any{"id": "bf-1"}) // a resend
+	code := waCode(t, wa)
+	if text, isErr := call(t, s, "approve", map[string]any{"id": "bf-1", "code": code}); !isErr || !strings.Contains(text, "too many attempts") || len(dev.Decisions()) != 0 {
+		t.Fatalf("after five wrong guesses a resent code must not approve: %s", text)
+	}
 }

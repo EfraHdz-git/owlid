@@ -21,6 +21,7 @@ import (
 	"github.com/EfraHdz-git/owlid/internal/daemon"
 	"github.com/EfraHdz-git/owlid/internal/event"
 	"github.com/EfraHdz-git/owlid/internal/gateway"
+	"github.com/EfraHdz-git/owlid/internal/hub"
 	"github.com/EfraHdz-git/owlid/internal/hub/hubtest"
 	"github.com/EfraHdz-git/owlid/internal/ipc"
 	"github.com/EfraHdz-git/owlid/internal/paths"
@@ -80,7 +81,7 @@ rules:
 	t.Cleanup(gh.Close)
 
 	// The admin publishes it: juniors get read tools.
-	e := hubtest.NewEnv(t)
+	e := hubtest.NewEnvWith(t, func(c *hub.Config) { c.AllowPrivateWebhooks = true }) // test MCP servers are local http
 	admin := e.Person("ad", "admin")
 	junior := e.Person("jo", "junior")
 	admin.Post("/api/console/catalog", map[string]any{"name": "github", "title": "GitHub", "url": gh.URL + "/mcp", "auth": "shared"}, 200)

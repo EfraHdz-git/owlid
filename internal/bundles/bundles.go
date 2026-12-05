@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -143,8 +144,8 @@ func writeBlock(path, body string) error {
 	}
 	before, after = strings.TrimRight(before, "\n"), strings.TrimLeft(after, "\n")
 	var out string
-	switch {
-	case body == "":
+	switch body {
+	case "":
 		out = strings.TrimRight(before+"\n\n"+after, "\n")
 		if strings.TrimSpace(out) != "" {
 			out += "\n"
@@ -164,12 +165,20 @@ func writeBlock(path, body string) error {
 	return writeAtomic(path, []byte(out))
 }
 
+// validName is the bundle name rule (the hub enforces the same one): it
+// keeps names safe to use as folder names and in skill frontmatter.
+var validName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
+
 // syncSkills writes one owlid-<name>/SKILL.md per skill and removes the
 // owlid-* folders Owlid created that are no longer wanted.
 func syncSkills(dir string, skills []Bundle) error {
 	want := map[string]bool{}
 	var errs []error
 	for _, s := range skills {
+		if !validName.MatchString(s.Name) { // also checked by the hub; the device does not trust it for paths
+			errs = append(errs, fmt.Errorf("skill %q: not a valid name", s.Name))
+			continue
+		}
 		name := "owlid-" + s.Name
 		want[name] = true
 		desc := s.Description

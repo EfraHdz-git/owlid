@@ -125,10 +125,10 @@ Planned in five slices: **4a** local MCP gateway, **4b** tool integrity, **4c** 
 
 **Exit:** a lead agent switched to a model that allows a canary is disabled within the hour and the security group is told; removing Claude Code's hook while the daemon runs produces an "unsupervised session" finding; a hunt finds the same poisoned repository behind blocked secret reads on two machines.
 
-## Phase 8: Chat channels, Microsoft Teams and Slack (planned; see ARCHITECTURE 10.1)
+## Phase 8: Chat channels, Microsoft Teams and Slack (step 1 done 2026-12-05; see ARCHITECTURE 10.1)
 Security teams and approvers live in Teams or Slack. Two steps: one-way alerts first (small, no app registration), interactive approvals only when a company asks.
 
-- Alert channels: a company adds a channel in the console (Teams or Slack), pastes its webhook URL (stored sealed, like other secrets) and picks what it receives. Teams uses a Workflows webhook ("post to a channel when a webhook request is received") with an Adaptive Card; Microsoft is retiring the old Office 365 "Incoming Webhook" connectors, so Owlid does not use them. Slack uses an incoming webhook with Block Kit. Built as one "chat channel" with a format per product, beside the existing signed company webhook.
+- [x] Alert channels (2026-12-05): a company adds a channel in the console (Teams or Slack), pastes its webhook URL (stored sealed, like other secrets) and picks what it receives. Teams uses a Workflows webhook ("post to a channel when a webhook request is received") with an Adaptive Card; Microsoft is retiring the old Office 365 "Incoming Webhook" connectors, so Owlid does not use them. Slack uses an incoming webhook with Block Kit. Built as one "chat channel" with a format per product, beside the existing signed company webhook.
 - What a channel can receive: approval requests at or above a risk, with an "Open to decide" button to the console (people decide there; high and critical still need a passkey); security findings at or above a severity; kill switches and resumes; the lead agent switched off by a failed canary; hunt hits and spot-check disagreements; the weekly summary.
 - Delivery: once per event, retried with backoff, failures shown on the Notifications page; text from agents marked untrusted and clipped, never rendered as markdown links; bursts coalesced into one card.
 - Interactive approvals (step 2, when asked for): a Teams bot (Azure Bot and an Entra app registration, Adaptive Card actions) and a Slack app (signed interactivity requests), each person's chat identity linked once to their Owlid account. Buttons decide low and medium only; high and critical open the passkey page, as on every other surface.
@@ -138,8 +138,9 @@ Security teams and approvers live in Teams or Slack. Two steps: one-way alerts f
 
 ## Next: first public release
 - Merge `rewrite/go` into `main`; tag v1.0.0.
-- Release pipeline: goreleaser binaries for macOS, Linux and Windows, cosign signatures, SBOM; Homebrew and Scoop; a one-line install.
-- Nightly hub database backups (`sqlite3 .backup`) and a restore drill.
+- Release pipeline: goreleaser binaries for macOS, Linux and Windows, cosign signatures, SBOM (in place); [x] one-line installers that verify checksums and the cosign signature (2026-12-05); Homebrew and Scoop later.
+- [x] Hub backups (2026-12-05): nightly timer on the hub, the signing key in every backup, `owlid hub backup verify` (restore drill) and `owlid hub restore` (verified first, the replaced database kept aside). Off-box copies (S3) next.
+- [x] Pre-release security review (2026-12-05): one critical, four high and seven medium findings fixed (company command servers need the developer's local consent; local surfaces cannot approve what needs a passkey; roster trust on first use only at login; self-protection rules; SSRF, brute-force and phishing hardening). Residual risks are in ARCHITECTURE 12.4.
 - README with screenshots and a short demo; the landing page; the paper (blog or arXiv) and the announcement.
 - A multi-developer pilot (two or three people, two weeks) for the evaluation.
 - Smaller items carried over: answering agents' questions from WhatsApp and assistants, providers beyond Bedrock (Anthropic API, OpenAI, local models), a digest of end-of-turn events, confirming Codex's `transcript_path` and Cursor's team-hook enforcement.

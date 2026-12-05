@@ -28,7 +28,7 @@ const (
 // With none published, the built-in profile applies again. It reports
 // whether the files changed.
 func (c *Client) SyncProfile(ctx context.Context, dir string) (bool, error) {
-	if c.trust == nil {
+	if c.getTrust() == nil {
 		return false, errors.New("no pinned roster")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.link.URL+"/device/v1/profile", nil)
@@ -56,14 +56,14 @@ func (c *Client) SyncProfile(ctx context.Context, dir string) (bool, error) {
 	if err := json.NewDecoder(res.Body).Decode(&p); err != nil {
 		return false, err
 	}
-	if err := c.trust.VerifyProfile(p.Signed, p.Signer, p.Assertion); err != nil {
+	if err := c.getTrust().VerifyProfile(p.Signed, p.Signer, p.Assertion); err != nil {
 		return false, fmt.Errorf("company profile refused: %w", err)
 	}
 	var f hub.SignedProfileForm
 	if err := json.Unmarshal(p.Signed, &f); err != nil || f.V != "owlid-profile/v1" {
 		return false, errors.New("company profile refused: unreadable signed form")
 	}
-	if strings.TrimRight(f.Hub, "/") != c.trust.Origin() || f.Role != c.trust.Role(c.link.User) {
+	if strings.TrimRight(f.Hub, "/") != c.getTrust().Origin() || f.Role != c.getTrust().Role(c.link.User) {
 		return false, errors.New("company profile refused: signed for another hub or role")
 	}
 	if err := hub.ValidateProfile(f.Role, f.YAML); err != nil {
@@ -100,7 +100,7 @@ func (c *Client) WatchProfile(ctx context.Context, log *slog.Logger, dir string)
 		case err != nil:
 			log.Warn("company profile", "err", err)
 		case changed:
-			log.Info("company profile updated", "role", c.trust.Role(c.link.User))
+			log.Info("company profile updated", "role", c.getTrust().Role(c.link.User))
 		}
 		select {
 		case <-ctx.Done():

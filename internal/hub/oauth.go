@@ -185,7 +185,10 @@ func (s *Server) oauthClientInfo(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, map[string]string{"name": c.Name, "redirect_host": hostOf(c.RedirectURIs[0])})
+	// Show where the code will actually go (this request's redirect_uri),
+	// not the first address the client registered: any app can register
+	// itself under any name, so the address is what the person can check.
+	writeJSON(w, map[string]string{"name": c.Name, "redirect_host": hostOf(q.Get("redirect_uri"))})
 }
 
 func hostOf(u string) string {

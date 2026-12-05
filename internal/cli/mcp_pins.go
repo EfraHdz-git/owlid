@@ -74,10 +74,15 @@ func mcpReview(stdout, stderr io.Writer) int {
 // one that was reviewed.
 func mcpTrust(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: owlid mcp trust <server> [tool ...]")
+		fmt.Fprintln(stderr, "usage: owlid mcp trust <server> [tool ...]   (a company server that runs a program: review and allow it)")
 		return ExitUsage
 	}
 	server, names := args[0], args[1:]
+	if len(names) == 0 {
+		if handled, code := trustCompanyServer(server, stdout, stderr); handled {
+			return code
+		}
+	}
 	path, err := mcpConfigPath()
 	if err != nil {
 		fmt.Fprintf(stderr, "owlid mcp: %v\n", err)

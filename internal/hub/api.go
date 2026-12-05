@@ -2,11 +2,13 @@ package hub
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/go-webauthn/webauthn/protocol"
@@ -214,7 +216,10 @@ func (s *Server) deviceCodeInfo(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, "that code is unknown or expired; run `owlid login` again")
 		return
 	}
-	writeJSON(w, map[string]string{"device": name, "code": NormalizeUserCode(r.PathValue("code"))})
+	// Where the login started, and where the person approving it is: a
+	// link sent by someone else (phishing) shows a different address.
+	from, at := s.loginOrigin(NormalizeUserCode(r.PathValue("code")))
+	writeJSON(w, map[string]string{"device": name, "code": NormalizeUserCode(r.PathValue("code")), "from": from, "at": at, "you": clientIP(r)})
 }
 
 func (s *Server) deviceCodeAnswer(w http.ResponseWriter, r *http.Request) {
@@ -238,6 +243,11 @@ func (s *Server) deviceCodeAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.log.Info("device code answered", "user", u.Name, "approved", body.Approve)
+	if body.Approve {
+		from, _ := s.loginOrigin(NormalizeUserCode(r.PathValue("code")))
+		go s.tellPerson(context.WithoutCancel(r.Context()), s.store.Notifications(r.Context()), u, "Owlid: a machine was linked to your account",
+			"A machine was linked to your Owlid account just now (login started from "+from+"). If this was not you, revoke it under Devices: "+s.cfg.URL+"/devices", "device")
+	}
 	writeJSON(w, map[string]bool{"ok": true})
 }
 
@@ -280,4 +290,38 @@ func (s *Server) revokeDevice(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	fail(w, http.StatusNotFound, "no such device")
+}
+
+// Login origins: the address each device-code login started from, kept in
+// memory for the life of the code (minutes) to show to the approver.
+type loginOrigin struct {
+	ip string
+	at time.Time
+}
+
+var (
+	loginOriginsMu sync.Mutex
+	loginOrigins   = map[string]loginOrigin{}
+)
+
+func (s *Server) rememberLoginOrigin(userCode, ip string) {
+	loginOriginsMu.Lock()
+	defer loginOriginsMu.Unlock()
+	now := time.Now()
+	for k, v := range loginOrigins {
+		if now.Sub(v.at) > DeviceCodeTTL {
+			delete(loginOrigins, k)
+		}
+	}
+	loginOrigins[NormalizeUserCode(userCode)] = loginOrigin{ip: ip, at: now}
+}
+
+func (s *Server) loginOrigin(userCode string) (ip, at string) {
+	loginOriginsMu.Lock()
+	defer loginOriginsMu.Unlock()
+	o, ok := loginOrigins[userCode]
+	if !ok {
+		return "an unknown address", ""
+	}
+	return o.ip, o.at.UTC().Format(time.RFC3339)
 }

@@ -69,10 +69,10 @@ func (s *Store) spotChecks(ctx context.Context, limit int) []SpotCheck {
 		return nil
 	}
 	type row struct {
-		sc          SpotCheck
-		data, lead  string
-		owner       string
-		created     int64
+		sc         SpotCheck
+		data, lead string
+		owner      string
+		created    int64
 	}
 	var raw []row
 	for rows.Next() {
@@ -106,7 +106,7 @@ func (s *Store) spotChecks(ctx context.Context, limit int) []SpotCheck {
 // review (POST /{id}: {"verdict": "agree"|"disagree", "note"}).
 func (s *Server) consoleSpotChecks(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
-		if _, ok := s.requireUser(w, r); !ok {
+		if _, ok := s.requireAdmin(w, r); !ok { // they show other people's commands
 			return
 		}
 		writeJSON(w, s.store.spotChecks(r.Context(), 30))

@@ -103,6 +103,9 @@ func (g *Gateway) Session() string { return g.session }
 // Transport builds the client transport for a configured server.
 func (s Server) Transport() (mcp.Transport, error) {
 	var missing []string
+	if s.Literal {
+		return s.literalTransport(), nil
+	}
 	if s.Command != "" {
 		cmd := exec.Command(expand(s.Command, &missing), expandAll(s.Args, &missing)...)
 		cmd.Env = os.Environ()
@@ -379,4 +382,16 @@ func (g *Gateway) Close() {
 	for _, up := range g.ups {
 		_ = up.session.Close()
 	}
+}
+
+// literalTransport is Transport without ${VAR} expansion (company servers).
+func (s Server) literalTransport() mcp.Transport {
+	if s.Command != "" {
+		cmd := exec.Command(s.Command, s.Args...)
+		cmd.Env = os.Environ()
+		cmd.Stderr = os.Stderr
+		return &mcp.CommandTransport{Command: cmd}
+	}
+	client := &http.Client{Timeout: 0, Transport: headerTransport{s.Headers, http.DefaultTransport}}
+	return &mcp.StreamableClientTransport{Endpoint: s.URL, HTTPClient: client}
 }

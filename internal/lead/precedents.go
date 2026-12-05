@@ -76,7 +76,7 @@ func (p *Precedents) For(action, rule string, at time.Time, n int) []string {
 func tokens(s string) map[string]bool {
 	out := map[string]bool{}
 	for _, t := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '.' || r == '-' || r == '_' || r == '/')
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '.' && r != '-' && r != '_' && r != '/'
 	}) {
 		if len(t) > 1 {
 			out[t] = true

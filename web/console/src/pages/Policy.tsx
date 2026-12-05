@@ -84,7 +84,7 @@ function LeadAgent() {
               </tbody>
             </table>
           )}
-          <SpotChecks admin={admin} />
+          {admin && <SpotChecks admin={admin} />}
         </div>
       )}
       <ErrorNote error={err} />

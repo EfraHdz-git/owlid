@@ -47,6 +47,7 @@ func TestJuniorForcePushApprovedByStaff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_ = ts.OpenFirstUse() // owlid login
 	c.UseTrust(ts)
 	if v, err := c.RefreshRoster(context.Background()); err != nil || v != 1 {
 		t.Fatalf("pin roster: v%d %v", v, err)
@@ -148,6 +149,7 @@ func TestHighRiskApprovalNeedsPinnedRoster(t *testing.T) {
 	tr := e.Srv.Client().Transport
 	c.http, c.poll = &http.Client{Transport: tr}, &http.Client{Transport: tr, Timeout: 70 * time.Second}
 	ts, _ := trust.Open(home, e.Public)
+	_ = ts.OpenFirstUse() // owlid login
 	c.UseTrust(ts)
 	key, _ := audit.LoadOrCreateKey(filepath.Join(home, "device.key"))
 	store, err := audit.Open(filepath.Join(home, "audit.db"), key)

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLoad } from "../App";
 import { post, type Notifications, type Overview } from "../api";
+import { ChatChannels } from "./Channels";
 import { Empty, ErrorNote, Icon, Pill } from "../ui";
 import { Exports } from "./Exports";
 
@@ -195,6 +196,8 @@ export function NotificationsPage() {
           </tbody>
         </table>
       </div>
+
+      {isAdmin && <ChatChannels />}
 
       {isAdmin && <Exports />}
 

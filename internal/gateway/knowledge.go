@@ -136,15 +136,12 @@ func (g *Gateway) sections() []section {
 			out = append(out, cur)
 		}
 	}
-	for _, t := range g.companyDocs {
-		out = append(out, t)
-	}
-	return out
+	return append(out, g.companyDocs...)
 }
 
 func words(s string) []string {
 	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r > 127)
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r <= 127
 	})
 }
 

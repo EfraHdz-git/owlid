@@ -137,7 +137,7 @@ func (s *Server) consoleDiscover(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	tools, err := discoverTools(r.Context(), c.URL, headers)
+	tools, err := s.discoverTools(r.Context(), c.URL, headers)
 	if err != nil {
 		fail(w, http.StatusBadGateway, "could not list the server's tools: "+err.Error())
 		return
@@ -150,11 +150,15 @@ func (s *Server) consoleDiscover(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, c)
 }
 
-func discoverTools(ctx context.Context, url string, headers map[string]string) ([]CatalogTool, error) {
-	t, err := gateway.Server{URL: url, Headers: headers}.Transport()
-	if err != nil {
-		return nil, err
+// discoverTools lists a submitted server's tools. Anyone may submit a URL,
+// so the hub connects only to public addresses, follows no redirects and
+// never expands ${VAR} from its own environment.
+func (s *Server) discoverTools(ctx context.Context, endpoint string, headers map[string]string) ([]CatalogTool, error) {
+	if err := validCallback(endpoint, s.cfg.AllowPrivateWebhooks); err != nil {
+		return nil, errors.New("the server URL must be https")
 	}
+	client := &http.Client{Transport: withHeaders{headers, s.hooks.Transport}, CheckRedirect: s.hooks.CheckRedirect}
+	t := &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: client}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "owlid-hub", Version: version.Version}, nil).Connect(ctx, t, nil)
@@ -357,4 +361,18 @@ func sameJSON(a, b any) bool {
 		return string(d)
 	}
 	return norm(x) == norm(y)
+}
+
+// withHeaders adds fixed headers to every request (a server's credential).
+type withHeaders struct {
+	headers map[string]string
+	next    http.RoundTripper
+}
+
+func (h withHeaders) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	for k, v := range h.headers {
+		r.Header.Set(k, v)
+	}
+	return h.next.RoundTrip(r)
 }

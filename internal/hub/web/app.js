@@ -114,6 +114,15 @@ function authPage(...kids) {
     h("section", { class: "auth-form" }, h("div", { class: "auth-card" }, ...kids))));
 }
 
+// sameOrigin accepts only a path on this hub ("/x", not "//host" or "/\host",
+// which browsers treat as another site).
+function sameOrigin(next) {
+  try {
+    const u = new URL(next, location.origin);
+    return u.origin === location.origin && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\");
+  } catch { return false; }
+}
+
 // ---- pages ----
 const pages = {
   async login() {
@@ -126,7 +135,7 @@ const pages = {
         const begin = await api("/api/login/begin", { method: "POST", body: "{}" });
         const assertion = await usePasskey(begin.options);
         await api("/api/login/finish?ceremony=" + begin.ceremony, { method: "POST", body: JSON.stringify(assertion) });
-        location.replace(next.startsWith("/") && !next.startsWith("//") ? next : "/console/");
+        location.replace(sameOrigin(next) ? next : "/console/");
       } catch (e) { notify(e.status ? e.message : passkeyError(e)); btn.disabled = false; }
     } }, "Sign in with a passkey");
     authPage(h("h1", {}, "Sign in"), h("p", { class: "sub" }, "Approve your team's AI agents' risky actions."), inAppNote(), btn,
@@ -260,7 +269,10 @@ const pages = {
             fill(out, h("p", { class: approve ? "ok" : "sub" }, approve ? `${info.device} is connected. You can close this page.` : "Refused."));
           } catch (e) { notify(e.message); }
         };
-        fill(out, h("div", { class: "card" }, h("p", {}, "Connect ", h("strong", {}, info.device), " to your account? Its agents will send their risky actions here."),
+        const elsewhere = info.from && info.you && info.from !== info.you;
+        fill(out, h("div", { class: "card" }, h("p", {}, "Connect ", h("strong", {}, info.device), " to your account? Its agents will send their risky actions here, and it receives your company tools."),
+          h("p", { class: elsewhere ? "err" : "meta" }, `This login was started from ${info.from}${info.at ? " " + ago(info.at) : ""}; you are at ${info.you}.` +
+            (elsewhere ? " The addresses differ: connect only if you started this login yourself, on that machine." : "")),
           h("div", { class: "actions" }, h("button", { class: "danger", onclick: answer(false) }, "Refuse"), h("button", { class: "primary", onclick: answer(true) }, "Connect"))));
       } catch (e) { notify(e.message); }
     };
@@ -287,7 +299,8 @@ const pages = {
     } }, "Allow");
     fill(main, h("div", { class: "hero" }, h("img", { src: "/assets/favicon.svg", alt: "" }), h("h1", {}, "Connect " + info.name)),
       h("div", { class: "card" },
-        h("p", {}, h("strong", {}, info.name), " (" + info.redirect_host + ") wants to use your Owlid account. It will be able to:"),
+        h("p", {}, "An app calling itself ", h("strong", {}, info.name), " wants to use your Owlid account. After you allow it, Owlid sends access to ",
+          h("strong", {}, info.redirect_host), ". The name is the app's own claim; check that this address belongs to the assistant you are connecting. It will be able to:"),
         h("ul", {}, h("li", {}, "see the requests waiting for your decision, and explain them"), h("li", {}, "deny requests"),
           h("li", {}, "ask to approve low or medium risk requests, which still needs a code sent to your WhatsApp")),
         h("p", { class: "meta" }, "It can never approve on its own. High-risk approvals always need your passkey on this site."),

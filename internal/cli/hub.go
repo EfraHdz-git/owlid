@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"sort"
 	"strings"
 	"syscall"
 	"text/tabwriter"
@@ -26,7 +25,9 @@ const hubUsage = `usage (run on the hub server; --data defaults to $OWLID_HUB_DI
   owlid hub user list
   owlid hub device list
   owlid hub device revoke <device-id>
-  owlid hub backup [--keep 7]                       snapshot hub.db into backups/ (keeps the newest N)`
+  owlid hub backup [--keep 7]                       snapshot the database and signing key into backups/ (keeps the newest N)
+  owlid hub backup verify [file]                    restore drill: open a backup read-only (default: the newest) and show what it holds
+  owlid hub restore <file> [--confirm]              replace the database with a verified backup (stop the hub first)`
 
 // inviteTTL is how long a passkey invite link works.
 const inviteTTL = 72 * time.Hour
@@ -43,6 +44,7 @@ func runHub(args []string, stdout, stderr io.Writer) int {
 	routine := fs.String("routine", "", "")
 	tokenFile := fs.String("token-file", "", "")
 	clearRoutine := fs.Bool("clear", false, "")
+	confirm := fs.Bool("confirm", false, "")
 	usage := func() int { fmt.Fprintln(stderr, hubUsage); return ExitUsage }
 	if len(args) == 0 {
 		return usage()
@@ -66,6 +68,21 @@ func runHub(args []string, stdout, stderr io.Writer) int {
 	cmd := strings.Join(words[:min(2, len(words))], " ")
 	if words[0] == "serve" {
 		return hubServe(*data, stderr)
+	}
+	// Verify and restore work on files, without opening the live database.
+	if len(words) >= 2 && words[0] == "backup" && words[1] == "verify" {
+		file := ""
+		if len(words) > 2 {
+			file = words[2]
+		}
+		return hubBackupVerify(*data, file, stdout, stderr)
+	}
+	if words[0] == "restore" {
+		file := ""
+		if len(words) > 1 {
+			file = words[1]
+		}
+		return hubRestore(*data, file, *confirm, stdout, stderr)
 	}
 	if err := os.MkdirAll(*data, 0o700); err != nil {
 		fmt.Fprintf(stderr, "owlid hub: %v\n", err)
@@ -209,27 +226,5 @@ func hubServe(dir string, stderr io.Writer) int {
 		log.Error("serve", "err", err)
 		return ExitError
 	}
-	return ExitOK
-}
-
-// hubBackup snapshots the database and prunes old snapshots.
-func hubBackup(ctx context.Context, store *hub.Store, dir string, keep int, stdout, stderr io.Writer) int {
-	bdir := filepath.Join(dir, "backups")
-	if err := os.MkdirAll(bdir, 0o700); err != nil {
-		fmt.Fprintf(stderr, "owlid hub backup: %v\n", err)
-		return ExitError
-	}
-	dst := filepath.Join(bdir, "hub-"+time.Now().UTC().Format("20060102-150405")+".db")
-	if err := store.Backup(ctx, dst); err != nil {
-		fmt.Fprintf(stderr, "owlid hub backup: %v\n", err)
-		return ExitError
-	}
-	_ = os.Chmod(dst, 0o600)
-	old, _ := filepath.Glob(filepath.Join(bdir, "hub-*.db"))
-	sort.Strings(old) // timestamped names sort oldest first
-	for i := 0; i < len(old)-max(keep, 1); i++ {
-		_ = os.Remove(old[i])
-	}
-	fmt.Fprintf(stdout, "backed up to %s\n", dst)
 	return ExitOK
 }

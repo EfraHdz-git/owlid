@@ -139,6 +139,9 @@ func (d *Daemon) Handle(ctx context.Context, req ipc.Request) ipc.Response {
 		if req.ToolCall == nil {
 			return ipc.Response{Error: "decide needs a tool_call"}
 		}
+		// Who is asking is this daemon's user on this machine, whatever the
+		// caller claims: a script must not file requests as someone else.
+		req.ToolCall.User, req.ToolCall.MachineID = d.user, d.machine
 		dec := d.Decide(ctx, req.ToolCall)
 		return ipc.Response{Decision: &dec}
 	case ipc.TypeStatus:
@@ -161,6 +164,9 @@ func (d *Daemon) Handle(ctx context.Context, req ipc.Request) ipc.Response {
 	case ipc.TypeSignals:
 		d.reportSignals(req.Findings, nil)
 		return ipc.Response{}
+	case ipc.TypeTrusted:
+		d.Company().Retry(ctx)
+		return d.companyCatalog()
 	case ipc.TypeResume:
 		n := d.contain.resume(req.ID)
 		d.log.Info("paused sessions resumed by the developer", "sessions", n)
@@ -216,7 +222,24 @@ func (d *Daemon) setMode(m config.Mode) ipc.Response {
 }
 
 // Resolve applies a human decision to a waiting or parked request.
+//
+// Local surfaces (the CLI over the control socket, the local web page) can
+// be driven by any program running as this user, an agent's script
+// included. So they may not approve what needs a person's passkey: critical
+// requests, and on a hub-linked machine high-risk requests or requests
+// routed to other approvers. Denying is always allowed.
 func (d *Daemon) Resolve(id string, approved bool, by string, surface event.Surface) error {
+	if approved {
+		for _, r := range d.approvals.Open() {
+			if r.ID != id {
+				continue
+			}
+			tier := r.Hit.Tier
+			if tier == event.TierCritical || (d.hub != nil && (tier == event.TierHigh || len(r.Hit.Approvers) > 0)) {
+				return fmt.Errorf("this %s-risk request needs a passkey: approve it in the Owlid hub, not on this machine", tier)
+			}
+		}
+	}
 	return d.resolve(id, approval.Resolution{Approved: approved, By: by, Surface: surface})
 }
 

@@ -224,6 +224,7 @@ func (s *Server) WeeklyReport(ctx context.Context) {
 		}
 	}
 	s.companyEvent(ctx, ns, "owlid.report", "rpt_"+key, now, map[string]any{"week": key, "report": rep})
+	s.chatWeekly(ctx, reportText(rep))
 	s.log.Info("weekly report sent", "week", key, "actions", rep.Totals.Total)
 }
 

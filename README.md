@@ -13,6 +13,16 @@
 >
 > Owlid was previously developed as *Orchid*, a Python prototype for Claude Code only. That code is preserved under the [`v0-python`](https://github.com/EfraHdz-git/owlid/tree/v0-python) tag.
 
+## Screenshots
+
+The console: what agents asked for and how it was decided, every escalation, security findings and the company's tools and policy.
+
+![Owlid console overview](docs/images/console-overview.png)
+
+![Requests across the team](docs/images/console-requests.png)
+
+<img src="docs/images/phone-request.png" alt="A high-risk request on a phone: only the approvers can decide it, with a passkey" width="300">
+
 ## Why
 
 Developers now run many agents at once (Claude Code, Codex, Cursor, Antigravity) across several machines. Each one either interrupts constantly or runs with permissions nobody is watching. Owlid sits on the hooks those agents already expose and makes one decision per action:
@@ -60,12 +70,24 @@ Every decision lands in a tamper-evident audit log (hash chain plus Ed25519 sign
 
 ## Quick start
 
-Requires Go 1.26 or newer.
+Install the signed release binary (no admin rights needed). The scripts check the archive's SHA-256 against the release's `checksums.txt`, and its cosign signature when cosign is installed.
 
 ```sh
-go install github.com/EfraHdz-git/owlid/cmd/owlid@rewrite/go
+# macOS, Linux
+curl -fsSL https://raw.githubusercontent.com/EfraHdz-git/owlid/main/install.sh | sh
+```
 
-owlid service install        # start the daemon now and at every logon
+```powershell
+# Windows
+irm https://raw.githubusercontent.com/EfraHdz-git/owlid/main/install.ps1 | iex
+```
+
+Owlid's own policy treats "download and pipe to a shell" as high risk, so you may prefer to download the script, read it, then run it (`curl -fsSLO .../install.sh && less install.sh && sh install.sh`). Or build from source with Go 1.26+: `go install github.com/EfraHdz-git/owlid/cmd/owlid@latest`.
+
+Then:
+
+```sh
+owlid service install        # start the daemon (and the tray icon) now and at every logon
 owlid init claude-code       # also: codex, cursor, antigravity
 owlid doctor                 # every installed agent should report ok
 

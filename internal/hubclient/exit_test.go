@@ -20,6 +20,7 @@ import (
 	"github.com/EfraHdz-git/owlid/internal/daemon"
 	"github.com/EfraHdz-git/owlid/internal/event"
 	"github.com/EfraHdz-git/owlid/internal/gateway"
+	"github.com/EfraHdz-git/owlid/internal/hub"
 	"github.com/EfraHdz-git/owlid/internal/hub/hubtest"
 	"github.com/EfraHdz-git/owlid/internal/paths"
 	"github.com/EfraHdz-git/owlid/internal/trust"
@@ -29,8 +30,8 @@ import (
 // the company's tools, knowledge and guardrails for their profile;
 // removing them from the team takes all of it away in one action.
 func TestPhase4ExitNewDeveloperAndOffboarding(t *testing.T) {
-	catalogRefresh = 50 * time.Millisecond
-	t.Cleanup(func() { catalogRefresh = 30 * time.Second })
+	catalogRefreshNS.Store(int64(50 * time.Millisecond))
+	t.Cleanup(func() { catalogRefreshNS.Store(int64(30 * time.Second)) })
 	home, agents := t.TempDir(), t.TempDir()
 	t.Setenv(paths.EnvHome, home)
 	t.Setenv("OWLID_AGENT_HOME", agents)
@@ -46,7 +47,7 @@ func TestPhase4ExitNewDeveloperAndOffboarding(t *testing.T) {
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, nil)
 	wiki := httptest.NewServer(h)
 	t.Cleanup(wiki.Close)
-	e := hubtest.NewEnv(t)
+	e := hubtest.NewEnvWith(t, func(c *hub.Config) { c.AllowPrivateWebhooks = true }) // test MCP servers are local http
 	admin := e.Person("ad", "admin")
 	admin.Post("/api/console/catalog", map[string]any{"name": "wiki", "title": "Wiki", "url": wiki.URL + "/mcp"}, 200)
 	admin.Post("/api/console/catalog/wiki/discover", map[string]any{}, 200)
@@ -64,6 +65,7 @@ func TestPhase4ExitNewDeveloperAndOffboarding(t *testing.T) {
 	}
 	c.http = &http.Client{Transport: e.Srv.Client().Transport, Timeout: 15 * time.Second}
 	ts, _ := trust.Open(home, e.Public)
+	_ = ts.OpenFirstUse() // owlid login
 	c.UseTrust(ts)
 	if _, err := c.RefreshRoster(context.Background()); err != nil {
 		t.Fatal(err)

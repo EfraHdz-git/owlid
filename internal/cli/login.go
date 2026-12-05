@@ -52,6 +52,7 @@ func runLogin(args []string, stdout, stderr io.Writer) int {
 	_ = os.Remove(filepath.Join(dir, "roster.json"))
 	if c, err := hubclient.New(link); err == nil {
 		if t, err := trust.Open(dir, link.URL); err == nil {
+			_ = t.OpenFirstUse() // this is the moment of trust: the first roster may be pinned
 			c.UseTrust(t)
 			switch v, err := c.RefreshRoster(ctx); {
 			case err != nil:
@@ -118,6 +119,7 @@ func hubChannel(ctx context.Context, d *daemon.Daemon, dir string, store *audit.
 	go d.WatchToolIntegrity(ctx)
 	go d.WatchPosture(ctx)
 	c.OnControls(d.ApplyControls)
+	c.OnRosterChange(d.RosterChanged)
 	go c.WatchProfile(ctx, log, dir)
 	go d.ReportUsage(ctx, c)
 	go c.WatchCatalog(ctx, log, func(cat gateway.CompanyCatalog) { d.ApplyCatalog(ctx, cat) },

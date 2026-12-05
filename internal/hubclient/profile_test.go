@@ -27,6 +27,7 @@ func TestCompanyProfileSync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_ = ts.OpenFirstUse() // owlid login
 	r.c.UseTrust(ts)
 	if _, err := r.c.RefreshRoster(r.ctx); err != nil {
 		t.Fatal(err)

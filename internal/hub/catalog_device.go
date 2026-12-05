@@ -11,13 +11,13 @@ import (
 // It carries no credential: Leased says the daemon must borrow one for
 // each use (leases.go).
 type DeviceCatalogServer struct {
-	Name    string            `json:"name"`
-	Title   string            `json:"title"`
-	URL     string            `json:"url,omitempty"`
-	Command string            `json:"command,omitempty"`
-	Args    []string          `json:"args,omitempty"`
-	Leased  bool              `json:"leased,omitempty"`
-	Allow   []string          `json:"allow"`
+	Name    string   `json:"name"`
+	Title   string   `json:"title"`
+	URL     string   `json:"url,omitempty"`
+	Command string   `json:"command,omitempty"`
+	Args    []string `json:"args,omitempty"`
+	Leased  bool     `json:"leased,omitempty"`
+	Allow   []string `json:"allow"`
 	// Tools are the approved definitions; empty means the device pins the
 	// tools on first use (command servers the hub cannot start).
 	Tools []CatalogTool `json:"tools"`

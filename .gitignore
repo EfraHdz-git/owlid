@@ -18,3 +18,7 @@ coverage.*
 
 # Evaluation data built from a developer's own history (their commands)
 /eval/data/
+
+# Browser test output
+/web/console/test-results/
+/web/console/playwright-report/

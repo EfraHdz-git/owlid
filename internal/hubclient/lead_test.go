@@ -47,16 +47,15 @@ func (j *testJudge) lastTask() string {
 }
 
 type leadRig struct {
-	e      *hubtest.Env
-	admin  *hubtest.Person
-	jo     *hubtest.Person
-	d      *daemon.Daemon
-	c      *Client
-	home   string
-	judge  *testJudge
-	lead   map[string]any
-	ctx    context.Context
-	called int
+	e     *hubtest.Env
+	admin *hubtest.Person
+	jo    *hubtest.Person
+	d     *daemon.Daemon
+	c     *Client
+	home  string
+	judge *testJudge
+	lead  map[string]any
+	ctx   context.Context
 }
 
 // newLeadRig is a junior's daemon linked to a hub whose lead agent is on.

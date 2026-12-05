@@ -53,6 +53,13 @@ func TestClaudeRoutineFiredForApprovers(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	mu.Lock()
 	defer mu.Unlock()
+	var requests []string // the enrollment notice ("a machine was linked") is not a request alert
+	for _, f := range fired {
+		if !strings.Contains(f, "was linked to your Owlid account") {
+			requests = append(requests, f)
+		}
+	}
+	fired = requests
 	if len(fired) != 1 {
 		t.Fatalf("only the approver's routine fires (never the requester's): %v", fired)
 	}

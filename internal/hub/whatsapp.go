@@ -117,6 +117,7 @@ func (s *Server) notifyPeople(ctx context.Context, req *Request, skip map[string
 	ns := s.store.Notifications(ctx)
 	if webhook {
 		s.sendWebhook(ctx, ns.Webhook, req, owner, device)
+		s.chatRequest(ctx, req, owner, device, ar.Hit.RuleID, ar.Hit.Message, rawAction(ar))
 	}
 	wave := s.firstWave(ctx, req, users)
 	for _, u := range users {

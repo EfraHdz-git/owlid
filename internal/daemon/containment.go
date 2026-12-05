@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -161,4 +162,13 @@ func (d *Daemon) breaker(tc *event.ToolCall, dec event.Decision) {
 	d.reportSignals([]monitor.Finding{{ID: tc.ID + "-paused", Kind: monitor.KindSessionPaused, Severity: monitor.SeverityHigh,
 		Summary: fmt.Sprintf("Owlid paused an agent session after %d blocked actions in %s.", breakerAfter, breakerWindow),
 		Agent:   string(tc.Agent), SessionID: tc.SessionID, Project: tc.Cwd, Time: tc.Time}}, nil)
+}
+
+// RosterChanged tells the developer that a newer team roster was pinned: it
+// decides who may approve high-risk actions on this machine, so it is never
+// silent. A change nobody expected (a new admin) is worth reporting.
+func (d *Daemon) RosterChanged(version int, admins []string) {
+	d.log.Warn("team roster changed", "version", version, "admins", admins)
+	d.toast("Owlid: your team roster changed", fmt.Sprintf("Version %d is now trusted on this machine. Admins: %s. If you did not expect a change, tell your security team.",
+		version, strings.Join(admins, ", ")), "")
 }

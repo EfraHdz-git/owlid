@@ -15,7 +15,7 @@ import (
 func waitOutcome(t *testing.T, r *leadRig, cmd string, stopped bool) event.Decision {
 	t.Helper()
 	var dec event.Decision
-	for range 100 {
+	for range 400 { // up to 20 s: the race detector slows CI runners
 		dec = r.call(cmd, "")
 		if (dec.RuleID == daemon.RuleStopped) == stopped {
 			return dec
