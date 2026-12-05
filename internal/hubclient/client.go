@@ -51,12 +51,26 @@ func Load(stateDir string) (*Link, error) {
 	if err := json.Unmarshal(data, &l); err != nil || l.URL == "" || l.Token == "" || l.HubKey == "" {
 		return nil, fmt.Errorf("%s is damaged; run `owlid login` again", File(stateDir))
 	}
+	stored := l.Token
+	if l.Token, err = unsealToken(stored); err != nil {
+		return nil, err
+	}
+	if sealed, err := sealToken(l.Token); err == nil && sealed != stored {
+		_ = l.Save(stateDir) // a token written before sealing: seal it now
+	}
 	return &l, nil
 }
 
-// Save writes the link, readable only by the user.
+// Save writes the link, readable only by the user, with the token sealed
+// where the OS offers it (DPAPI on Windows).
 func (l *Link) Save(stateDir string) error {
-	data, _ := json.MarshalIndent(l, "", "  ")
+	out := *l
+	sealed, err := sealToken(l.Token)
+	if err != nil {
+		return err
+	}
+	out.Token = sealed
+	data, _ := json.MarshalIndent(out, "", "  ")
 	return os.WriteFile(File(stateDir), data, 0o600)
 }
 
