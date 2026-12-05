@@ -25,8 +25,13 @@ import (
 type Buttons struct {
 	TemplateQuick  string `yaml:"template_quick"`  // Approve / Deny / Review (low and medium risk)
 	TemplateReview string `yaml:"template_review"` // Review and decide (passkey) / Deny (high and critical)
-	Language       string `yaml:"language"`
-	RelaySecret    string `yaml:"relay_secret"`
+	// TemplateQuestion answers a single question from WhatsApp: body
+	// {{1}} who asks, {{2}} the question with numbered options; quick
+	// replies "1" to "4". Optional: without it the message lists the
+	// options and links to the answer page.
+	TemplateQuestion string `yaml:"template_question"`
+	Language         string `yaml:"language"`
+	RelaySecret      string `yaml:"relay_secret"`
 }
 
 // buttonTier reports whether a button tap may approve at this tier. Denying
@@ -133,7 +138,14 @@ func (s *Server) notifyPeople(ctx context.Context, req *Request, skip map[string
 		if !ns.WhatsApp || u.Phone == "" || s.cfg.WhatsApp == nil {
 			continue
 		}
-		question := len(questionsOf(req)) > 0 // answered on its page: Approve/Deny buttons do not fit
+		question := len(questionsOf(req)) > 0 // answered with option buttons or on its page: Approve/Deny do not fit
+		if q, ok := buttonQuestion(req); ok && wa != nil && b != nil && b.TemplateQuestion != "" {
+			if err := wa.send(ctx, s.questionTemplate(u, req, who, q)); err == nil {
+				continue
+			} else {
+				s.log.Warn("whatsapp question template failed; sending the plain notification", "user", u.Name, "err", err)
+			}
+		}
 		if !question && wa != nil && b != nil && b.TemplateQuick != "" && b.TemplateReview != "" {
 			err := wa.send(ctx, s.approvalTemplate(u, req, who, action))
 			if err == nil {
@@ -146,7 +158,7 @@ func (s *Server) notifyPeople(ctx context.Context, req *Request, skip map[string
 		cfg.To = []string{u.Phone}
 		title, summary := "Owlid approval needed ("+req.Tier+")", reminderNote(req)+notify.DescribeLine(ar, device)+". Review and decide: "+s.cfg.URL+"/r/"+req.ID
 		if question {
-			title, summary = "Owlid: your agent is asking", reminderNote(req)+who+": "+truncate(action, 400)+" Answer it: "+s.cfg.URL+"/r/"+req.ID
+			title, summary = "Owlid: your agent is asking", reminderNote(req)+who+": "+truncate(numbered(questionsOf(req)), 600)+" Answer it: "+s.cfg.URL+"/r/"+req.ID
 		}
 		if err := notify.NewWhatsApp(cfg, device).Message(ctx, title, summary); err != nil {
 			s.log.Error("whatsapp notify failed", "user", u.Name, "err", err)
@@ -265,6 +277,9 @@ func (s *Server) applyButton(ctx context.Context, rep relayed) (string, error) {
 	}
 	if who == nil {
 		return "", errors.New("you are not an approver for that request")
+	}
+	if answerAction.MatchString(action) { // a1..a9: an option, not "approve"
+		return s.applyAnswerButton(ctx, who, req, action)
 	}
 	if action == "approve" && !buttonTier(req.Tier) {
 		return "", errors.New("high-risk requests need your passkey: open " + s.cfg.URL + "/r/" + req.ID)

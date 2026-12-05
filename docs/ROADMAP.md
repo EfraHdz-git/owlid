@@ -143,7 +143,8 @@ Security teams and approvers live in Teams or Slack. Two steps: one-way alerts f
 - [x] Pre-release security review (2026-12-05): one critical, four high and seven medium findings fixed (company command servers need the developer's local consent; local surfaces cannot approve what needs a passkey; roster trust on first use only at login; self-protection rules; SSRF, brute-force and phishing hardening). Residual risks are in ARCHITECTURE 12.4.
 - README with screenshots and a short demo; the landing page; the paper (blog or arXiv) and the announcement.
 - A multi-developer pilot (two or three people, two weeks) for the evaluation.
-- Smaller items carried over: answering agents' questions from WhatsApp and assistants, providers beyond Bedrock (Anthropic API, OpenAI, local models), a digest of end-of-turn events, confirming Codex's `transcript_path` and Cursor's team-hook enforcement.
+- [x] Answering agents' questions away from the desk (2026-12-05): from Claude or ChatGPT (the `answer` tool, confirmed by a WhatsApp code bound to the exact answers), from WhatsApp (numbered options and the answer link; with the optional `owlid_question` template, a button per option, MAC-bound to the phone), and Teams or Slack cards shaped as questions. Low and medium risk only; the device accepts only the agent's own options.
+- Smaller items carried over: providers beyond Bedrock (Anthropic API, OpenAI, local models), a digest of end-of-turn events, confirming Codex's `transcript_path` and Cursor's team-hook enforcement.
 
 ## Later (direction)
 - **PR provenance check**: GitHub check summarizing which agent sessions produced a PR, which risky actions were approved and by whom, and policy compliance.

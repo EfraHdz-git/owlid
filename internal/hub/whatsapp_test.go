@@ -57,6 +57,9 @@ func (f *fakeWA) payloads(t *testing.T, phone string) map[string]string {
 				p := comp["parameters"].([]any)[0].(map[string]any)["payload"].(string)
 				out[strings.Split(p, ":")[1]] = p
 			}
+			if len(out) == 0 {
+				continue // a template without buttons (a notice): keep looking
+			}
 			f.mu.Unlock()
 			return out
 		}

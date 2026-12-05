@@ -130,7 +130,7 @@ func (s *Signer) ButtonPayload(action, requestID, phone string) string {
 // CheckButtonPayload verifies a payload tapped from phone.
 func (s *Signer) CheckButtonPayload(payload, phone string) (action, requestID string, ok bool) {
 	parts := strings.Split(payload, ":")
-	if len(parts) != 4 || parts[0] != "owlid" || (parts[1] != "approve" && parts[1] != "deny") {
+	if len(parts) != 4 || parts[0] != "owlid" || (parts[1] != "approve" && parts[1] != "deny" && !answerAction.MatchString(parts[1])) {
 		return "", "", false
 	}
 	want := s.buttonMAC(parts[1], parts[2], phone)
@@ -138,7 +138,7 @@ func (s *Signer) CheckButtonPayload(payload, phone string) (action, requestID st
 }
 
 func (s *Signer) buttonMAC(action, requestID, phone string) string {
-	m := hmac.New(sha256.New, s.priv.Seed())
+	m := hmac.New(sha256.New, s.buttonKey())
 	fmt.Fprintf(m, "owlid-button/v1\n%s\n%s\n%s", action, requestID, normPhone(phone))
 	return base64.RawURLEncoding.EncodeToString(m.Sum(nil))[:22]
 }
@@ -155,4 +155,12 @@ func normPhone(p string) string {
 // Sign fills d.Signature.
 func (s *Signer) Sign(d *Decision) {
 	d.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(s.priv, d.Statement()))
+}
+
+// buttonKey is the MAC key for WhatsApp button payloads, derived from the
+// signing seed for this one purpose (the seed itself never keys a MAC).
+func (s *Signer) buttonKey() []byte {
+	m := hmac.New(sha256.New, s.priv.Seed())
+	m.Write([]byte("owlid-button-key/v1"))
+	return m.Sum(nil)
 }

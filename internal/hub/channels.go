@@ -183,10 +183,14 @@ func (s *Server) chatRequest(ctx context.Context, req *Request, owner, device, r
 	if tierRank[req.Tier] >= tierRank["high"] {
 		tone = "attention"
 	}
-	s.postChannels(ctx, chatEvent{"request", req.Tier}, chatMsg{
-		Title: "Approval needed: " + message, Tone: tone, Text: leadNote(req),
+	m := chatMsg{Title: "Approval needed: " + message, Tone: tone, Text: leadNote(req),
 		Facts: [][2]string{{"Requester", owner}, {"Machine", device}, {"Risk", req.Tier}, {"Rule", rule}},
-		Code:  action, Link: s.cfg.URL + "/r/" + req.ID, LinkLabel: "Open to decide"})
+		Code:  action, Link: s.cfg.URL + "/r/" + req.ID, LinkLabel: "Open to decide"}
+	if qs := questionsOf(req); len(qs) > 0 {
+		m.Title, m.Code, m.LinkLabel = owner+"'s agent is asking", "", "Open to answer"
+		m.Text = strings.TrimSpace(numbered(qs) + " " + leadNote(req))
+	}
+	s.postChannels(ctx, chatEvent{"request", req.Tier}, m)
 }
 
 func (s *Server) chatFinding(ctx context.Context, f StoredFinding, where string) {
