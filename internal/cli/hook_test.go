@@ -201,7 +201,7 @@ func TestInitRejectsGoRunBinary(t *testing.T) {
 // A repository cannot switch supervision off by pointing OWLID_HOME at an
 // empty folder: when no daemon runs there, the default one is used.
 func TestSupervisedDirIgnoresADeadOverride(t *testing.T) {
-	home := t.TempDir()
+	home := shortHome(t) // unix socket paths are short on macOS
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv(paths.EnvHome, filepath.Join(t.TempDir(), "nothing-here"))
@@ -214,9 +214,8 @@ func TestSupervisedDirIgnoresADeadOverride(t *testing.T) {
 	if dir, _ := supervisedDir(); dir != def {
 		t.Fatalf("a dead override must fall back to the running default daemon: %s", dir)
 	}
-	live := t.TempDir()
+	live := shortHome(t) // also sets OWLID_HOME to it
 	startDaemon(t, live)
-	t.Setenv(paths.EnvHome, live)
 	if dir, _ := supervisedDir(); dir != live {
 		t.Fatalf("a live override (a second profile) is respected: %s", dir)
 	}
