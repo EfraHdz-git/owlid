@@ -116,7 +116,7 @@ func (s *Server) deviceRequest(w http.ResponseWriter, r *http.Request) {
 	s.log.Info("request received", "id", req.ID, "device", d.Name, "tier", req.Tier, "approvers", strings.Join(req.Approvers, ","))
 	req.Status = StatusOpen
 	s.otelRequest(r.Context(), req, "owlid.request.raised")
-	go func(ctx context.Context) {
+	go func(ctx context.Context, req *Request) { // its own copy: the handler goes on reading the original
 		if s.triage(ctx, req) {
 			return // the lead agent settled it: nobody is interrupted
 		}
@@ -124,8 +124,8 @@ func (s *Server) deviceRequest(w http.ResponseWriter, r *http.Request) {
 			req = fresh // carries the lead agent's recommendation
 		}
 		s.notify(ctx, req)
-	}(context.WithoutCancel(r.Context()))
-	writeJSON(w, map[string]string{"url": s.cfg.URL + "/r/" + req.ID})
+	}(context.WithoutCancel(r.Context()), req)
+	writeJSON(w, map[string]string{"url": s.cfg.URL + "/r/" + body.ID})
 }
 
 // deviceClose withdraws a request answered on the device itself.

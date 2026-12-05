@@ -105,7 +105,7 @@ func (c ChatChannel) wants(e chatEvent) bool {
 func (s *Server) postChannels(ctx context.Context, e chatEvent, m chatMsg) {
 	for _, c := range s.store.chatChannels(ctx) {
 		if c.wants(e) {
-			go s.postChannel(context.WithoutCancel(ctx), c, m)
+			go func() { _ = s.postChannel(context.WithoutCancel(ctx), c, m) }() // the outcome is recorded on the channel
 		}
 	}
 }

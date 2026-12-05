@@ -83,13 +83,13 @@ func (c *Client) verifyContext(dc DeviceContext) (bundles.Context, []string) {
 	for _, db := range dc.Bundles {
 		var f hub.SignedBundleForm
 		err := errors.New("no trusted team roster on this device")
-		if c.trust != nil {
-			err = c.trust.VerifyBundle(db.Signed, db.Signer, db.Assertion)
+		if c.getTrust() != nil {
+			err = c.getTrust().VerifyBundle(db.Signed, db.Signer, db.Assertion)
 		}
 		if err == nil {
 			err = json.Unmarshal(db.Signed, &f)
 		}
-		if err == nil && (f.V != "owlid-bundle/v1" || f.Name != db.Name || f.Revision != db.Revision || f.Hub != c.trust.Origin()) {
+		if err == nil && (f.V != "owlid-bundle/v1" || f.Name != db.Name || f.Revision != db.Revision || f.Hub != c.getTrust().Origin()) {
 			err = errors.New("signed form does not match")
 		}
 		if err != nil {

@@ -144,8 +144,8 @@ func writeBlock(path, body string) error {
 	}
 	before, after = strings.TrimRight(before, "\n"), strings.TrimLeft(after, "\n")
 	var out string
-	switch {
-	case body == "":
+	switch body {
+	case "":
 		out = strings.TrimRight(before+"\n\n"+after, "\n")
 		if strings.TrimSpace(out) != "" {
 			out += "\n"

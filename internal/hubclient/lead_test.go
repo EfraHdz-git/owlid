@@ -56,7 +56,6 @@ type leadRig struct {
 	judge  *testJudge
 	lead   map[string]any
 	ctx    context.Context
-	called int
 }
 
 // newLeadRig is a junior's daemon linked to a hub whose lead agent is on.

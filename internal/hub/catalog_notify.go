@@ -11,8 +11,6 @@ import (
 // and everyone who gets a new or changed server about it. Agents learn
 // through their gateway (the device catalog version changes).
 
-func (s *Server) catalogLink() string { return s.cfg.URL + "/console/tools" }
-
 // serverLink opens one server's docs page: what it does and how to use it.
 func (s *Server) serverLink(name string) string {
 	return s.cfg.URL + "/console/docs/" + url.PathEscape(name)

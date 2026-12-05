@@ -49,7 +49,7 @@ func (d *Daemon) callCompanyTool(ctx context.Context, req ipc.Request) ipc.Respo
 	if req.Server == "" || req.MCPTool == "" || strings.Contains(req.Server, gateway.Sep) {
 		return ipc.Response{Error: "call_tool needs a server and a tool"}
 	}
-	var agent event.Agent = event.AgentMCP
+	agent := event.AgentMCP
 	session, cwd := "", ""
 	if req.ToolCall != nil {
 		agent, session, cwd = req.ToolCall.Agent, req.ToolCall.SessionID, req.ToolCall.Cwd

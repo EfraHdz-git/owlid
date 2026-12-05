@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/EfraHdz-git/owlid/internal/approval"
@@ -60,20 +61,43 @@ func (l *Link) Save(stateDir string) error {
 
 // Client talks to the hub for one enrolled device.
 type Client struct {
-	link  *Link
-	key   ed25519.PublicKey
-	http  *http.Client
-	poll  *http.Client
-	trust *trust.Store
+	link    *Link
+	key     ed25519.PublicKey
+	http    *http.Client
+	poll    *http.Client
+	hooksMu sync.RWMutex // guards trust, controls and onRoster: set while Run is already going
+	trustSt *trust.Store
 
-	settings settingsCache
-	controls func(hub.Controls) // kill switches from the hub (see OnControls)
-	onRoster func(int, []string) // a newer team roster was pinned (see OnRosterChange)
+	settings   settingsCache
+	controlsFn func(hub.Controls)  // kill switches from the hub (see OnControls)
+	onRosterFn func(int, []string) // a newer team roster was pinned (see OnRosterChange)
 }
 
 // OnControls sets what to do with the hub's kill switches, delivered with
 // every long poll.
-func (c *Client) OnControls(fn func(hub.Controls)) { c.controls = fn }
+func (c *Client) OnControls(fn func(hub.Controls)) {
+	c.hooksMu.Lock()
+	defer c.hooksMu.Unlock()
+	c.controlsFn = fn
+}
+
+func (c *Client) getTrust() *trust.Store {
+	c.hooksMu.RLock()
+	defer c.hooksMu.RUnlock()
+	return c.trustSt
+}
+
+func (c *Client) controls() func(hub.Controls) {
+	c.hooksMu.RLock()
+	defer c.hooksMu.RUnlock()
+	return c.controlsFn
+}
+
+func (c *Client) onRoster() func(int, []string) {
+	c.hooksMu.RLock()
+	defer c.hooksMu.RUnlock()
+	return c.onRosterFn
+}
 
 // New returns a client for an enrolled device.
 func New(l *Link) (*Client, error) {
@@ -167,8 +191,8 @@ func (c *Client) Run(ctx context.Context, log *slog.Logger, resolve func(hub.Dec
 			continue
 		}
 		backoff = time.Second
-		if out.Controls != nil && c.controls != nil {
-			c.controls(*out.Controls)
+		if fn := c.controls(); out.Controls != nil && fn != nil {
+			fn(*out.Controls)
 		}
 		var ack []string
 		for _, d := range out.Decisions {
