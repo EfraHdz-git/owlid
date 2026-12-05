@@ -43,7 +43,7 @@ export function OverviewPage() {
       <div className="cards">
         <Stat label="Waiting now" value={open} hint={highOpen ? `${highOpen} high or critical` : "none high risk"} />
         <Stat label="Decided today" value={o.decided_today} hint={`${decided} in ${o.window_days} days`} />
-        <Stat label="Median time to decide" value={duration(o.median_seconds)} hint={`approval rate ${approvalRate}%`} />
+        <Stat label="Median time to decide" value={duration(o.median_seconds)} hint={decided > 0 ? `approval rate ${approvalRate}%` : "no decisions yet"} />
         <Stat label="Devices" value={o.devices} hint={o.silent_devices ? `${o.silent_devices} silent for 24 h` : "all reporting"} />
       </div>
       <div className="split">

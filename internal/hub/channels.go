@@ -127,7 +127,7 @@ func (s *Server) postChannel(ctx context.Context, c storedChannel, m chatMsg) er
 		switch {
 		case err == nil && status >= 200 && status < 300:
 			return s.chatResult(ctx, c.ID, nil)
-		case err == nil && status >= 400 && status < 500 && status != http.StatusTooManyRequests:
+		case err == nil && status >= 300 && status < 500 && status != http.StatusTooManyRequests: // redirects are not followed: final
 			return s.chatResult(ctx, c.ID, fmt.Errorf("the channel refused the message (HTTP %d)", status))
 		case attempt == 3:
 			if err == nil {
