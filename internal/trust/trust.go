@@ -15,7 +15,6 @@ import (
 	"strings"
 	"sync"
 
-
 	"github.com/EfraHdz-git/owlid/internal/approval"
 	"github.com/EfraHdz-git/owlid/internal/hub"
 )
