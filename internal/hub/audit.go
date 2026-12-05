@@ -176,7 +176,9 @@ func (s *Server) deviceAuditAppend(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Heads []audit.Head `json:"heads"`
 	}
-	if decode(r, &body) != nil || len(body.Heads) == 0 || len(body.Heads) > 500 {
+	// 500 heads are about 200 KB (hashes and signatures), over the default
+	// body limit: a device linked with a long local history must still report it.
+	if decodeMax(r, &body, 512<<10) != nil || len(body.Heads) == 0 || len(body.Heads) > 500 {
 		fail(w, http.StatusBadRequest, "1 to 500 heads are required")
 		return
 	}

@@ -6,8 +6,10 @@ package desktop
 
 import (
 	"context"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"os"
 	"os/exec"
@@ -53,7 +55,7 @@ func encodePS(script string) string {
 	return base64.StdEncoding.EncodeToString(b)
 }
 
-// iconPath writes the owl icon where Windows can read it ("" on failure).
+// iconPath writes the Owlid icon where Windows can read it ("" on failure).
 func iconPath() string {
 	if runtime.GOOS != "windows" {
 		return ""
@@ -62,7 +64,10 @@ func iconPath() string {
 	if err != nil {
 		return ""
 	}
-	p := filepath.Join(dir, "Owlid", "owlid.png")
+	// The name carries the content hash: Windows caches a toast icon by
+	// path, so a new icon needs a new path to show up.
+	sum := sha256.Sum256(icon)
+	p := filepath.Join(dir, "Owlid", "owlid-"+hex.EncodeToString(sum[:4])+".png")
 	if st, err := os.Stat(p); err == nil && st.Size() == int64(len(icon)) {
 		return p
 	}
