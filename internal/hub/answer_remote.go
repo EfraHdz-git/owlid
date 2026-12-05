@@ -140,7 +140,7 @@ func (s *Server) questionTemplate(u *User, req *Request, who string, q event.Que
 		lang = "en_US"
 	}
 	comps := []map[string]any{{"type": "body", "parameters": []map[string]any{
-		{"type": "text", "text": who}, {"type": "text", "text": truncate(reminderNote(req)+numbered([]event.Question{q}), 900)}}}}
+		{"type": "text", "text": who}, {"type": "text", "text": templateParam(reminderNote(req)+numbered([]event.Question{q}), 900)}}}}
 	for i := 0; i < maxAnswerButtons; i++ {
 		payload := "owlid:none"
 		if i < len(q.Options) {
