@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 )
 
 // Bundle is one bundle as the hub sends it to a device.
@@ -223,9 +224,14 @@ func writeAtomic(path string, data []byte) error {
 		_ = os.Remove(tmp.Name())
 		return errors.Join(werr, cerr)
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		_ = os.Remove(tmp.Name())
-		return err
+	// On Windows a rename over a file another process has open fails for a
+	// moment (an editor or indexer reading CLAUDE.md); try a few times.
+	for i := 0; i < 10; i++ {
+		if err = os.Rename(tmp.Name(), path); err == nil {
+			return nil
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
-	return nil
+	_ = os.Remove(tmp.Name())
+	return err
 }
