@@ -43,6 +43,7 @@ func TestBundlesMustBeSignedByAnAdmin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_ = ts.OpenFirstUse() // owlid login
 	c.UseTrust(ts)
 	if _, err := c.RefreshRoster(ctx); err != nil {
 		t.Fatal(err)

@@ -52,6 +52,7 @@ func (s *Server) deviceCode(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	s.rememberLoginOrigin(user, clientIP(r))
 	writeJSON(w, map[string]any{
 		"device_code": code, "user_code": user, "interval": 3, "expires_in": int(DeviceCodeTTL.Seconds()),
 		"verification_uri": s.cfg.URL + "/device", "verification_uri_complete": s.cfg.URL + "/device?code=" + user,

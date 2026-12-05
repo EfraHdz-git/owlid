@@ -301,10 +301,13 @@ func (s *Server) sendApprovalCode(ctx context.Context, u *User, r *Request) erro
 	if u.Phone == "" || s.cfg.WhatsApp == nil {
 		return fmt.Errorf("no WhatsApp number is set for %s; approve with the passkey at %s/r/%s", u.Name, s.cfg.URL, r.ID)
 	}
+	if !s.limit.allow("mcpcode:"+u.ID, 3) {
+		return errors.New("too many codes requested; wait a minute, or approve with the passkey at " + s.cfg.URL + "/r/" + r.ID)
+	}
 	n, _ := rand.Int(rand.Reader, big.NewInt(1000000))
 	code := fmt.Sprintf("%06d", n.Int64())
 	if _, err := s.store.db.ExecContext(ctx, `INSERT INTO mcp_codes (request_id,user_id,code_hash,expires,attempts) VALUES (?,?,?,?,0)
-		ON CONFLICT(request_id,user_id) DO UPDATE SET code_hash=excluded.code_hash, expires=excluded.expires, attempts=0`,
+		ON CONFLICT(request_id,user_id) DO UPDATE SET code_hash=excluded.code_hash, expires=excluded.expires`, // attempts carry over: a resend buys no guesses
 		r.ID, u.ID, HashSecret(r.ID+":"+code), time.Now().Add(mcpCodeTTL).Unix()); err != nil {
 		return err
 	}
@@ -316,19 +319,23 @@ func (s *Server) sendApprovalCode(ctx context.Context, u *User, r *Request) erro
 }
 
 func (s *Server) checkApprovalCode(ctx context.Context, u *User, reqID, code string) error {
+	// Spend an attempt first, atomically: parallel guesses cannot exceed
+	// the limit, and the limit holds across resends.
+	res, err := s.store.db.ExecContext(ctx, `UPDATE mcp_codes SET attempts=attempts+1 WHERE request_id=? AND user_id=? AND attempts<? AND expires>=?`,
+		reqID, u.ID, mcpCodeAttempts, time.Now().Unix())
+	if n, _ := res.RowsAffected(); err != nil || n == 0 {
+		var exists int
+		_ = s.store.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM mcp_codes WHERE request_id=? AND user_id=?`, reqID, u.ID).Scan(&exists)
+		if exists == 0 {
+			return errors.New("no code was sent for this request; call approve without a code first")
+		}
+		return fmt.Errorf("the code expired or too many attempts; approve with the passkey at %s/r/%s", s.cfg.URL, reqID)
+	}
 	var hash string
-	var exp int64
-	var attempts int
-	err := s.store.db.QueryRowContext(ctx, `SELECT code_hash, expires, attempts FROM mcp_codes WHERE request_id=? AND user_id=?`, reqID, u.ID).
-		Scan(&hash, &exp, &attempts)
-	if err != nil {
+	if err := s.store.db.QueryRowContext(ctx, `SELECT code_hash FROM mcp_codes WHERE request_id=? AND user_id=?`, reqID, u.ID).Scan(&hash); err != nil {
 		return errors.New("no code was sent for this request; call approve without a code first")
 	}
-	if time.Now().Unix() > exp || attempts >= mcpCodeAttempts {
-		return errors.New("the code expired or too many attempts; call approve without a code to send a new one")
-	}
 	if HashSecret(reqID+":"+strings.TrimSpace(code)) != hash {
-		_, _ = s.store.db.ExecContext(ctx, `UPDATE mcp_codes SET attempts=attempts+1 WHERE request_id=? AND user_id=?`, reqID, u.ID)
 		return errors.New("wrong code")
 	}
 	_, _ = s.store.db.ExecContext(ctx, `DELETE FROM mcp_codes WHERE request_id=? AND user_id=?`, reqID, u.ID)

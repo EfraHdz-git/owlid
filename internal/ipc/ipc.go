@@ -36,6 +36,7 @@ const (
 	TypeCatalog   = "catalog"   // company MCP tools for a gateway (no credentials)
 	TypeCallTool  = "call_tool" // decide and forward a call to a company MCP server
 	TypeContext   = "context"   // company rules and skills (bundles.Context)
+	TypeTrusted   = "trusted"   // the developer allowed a company command server: start it
 )
 
 // Request is sent by a client.

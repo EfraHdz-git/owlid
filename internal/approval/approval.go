@@ -130,7 +130,7 @@ func (m *Manager) Park(tc *event.ToolCall, hit policy.Hit) Request {
 func GrantKey(tc *event.ToolCall) string {
 	n := tc.Normalized
 	h := sha256.New()
-	for _, part := range []string{tc.SessionID, string(tc.Kind), tc.Tool, n.Command,
+	for _, part := range []string{tc.User, tc.SessionID, string(tc.Kind), tc.Tool, n.Command,
 		strings.Join(n.Paths, "\x00"), strings.Join(n.URLs, "\x00")} {
 		h.Write([]byte(part))
 		h.Write([]byte{0x1f})

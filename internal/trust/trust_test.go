@@ -41,10 +41,15 @@ func TestRosterChainOfTrust(t *testing.T) {
 	ada.SignRoster(200)
 	v1 := latest(t, e)
 
-	s, err := trust.Open(t.TempDir(), e.Public)
+	dir := t.TempDir()
+	s, err := trust.Open(dir, e.Public)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if ok, err := s.Accept(v1); ok || err == nil {
+		t.Fatal("outside owlid login's first-use window, no first roster may be pinned")
+	}
+	_ = s.OpenFirstUse() // owlid login
 	if ok, err := s.Accept(v1); !ok || err != nil {
 		t.Fatalf("first roster (trust on first use): %v %v", ok, err)
 	}
@@ -91,6 +96,7 @@ func TestVerifyApprovalAgainstACompromisedHub(t *testing.T) {
 	e.Person("ada", "admin").SignRoster(200)
 	dev := e.Enroll(junior)
 	s, _ := trust.Open(t.TempDir(), e.Public)
+	_ = s.OpenFirstUse() // owlid login
 	if _, err := s.Accept(latest(t, e)); err != nil {
 		t.Fatal(err)
 	}

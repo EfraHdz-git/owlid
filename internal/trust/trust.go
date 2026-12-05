@@ -29,9 +29,38 @@ type Store struct {
 	origin string // hub origin, e.g. https://owlid.codetrend.com
 	rpID   string // its host name (passkeys are bound to it)
 
-	mu     sync.Mutex
-	signed *hub.SignedRoster
-	roster *hub.Roster
+	mu       sync.Mutex
+	signed   *hub.SignedRoster
+	roster   *hub.Roster
+	firstUse bool // a first roster may be pinned (opened by owlid login)
+}
+
+// firstUseMarker exists from `owlid login` until the first roster is
+// pinned. Outside that window a device without a pinned roster pins
+// nothing: a lost roster.json does not reopen trust on first use.
+const firstUseMarker = "roster-first-use"
+
+// OpenFirstUse opens the trust-on-first-use window (owlid login only).
+func (s *Store) OpenFirstUse() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.firstUse = true
+	return os.WriteFile(filepath.Join(filepath.Dir(s.path), firstUseMarker), []byte("open until the first team roster is pinned"), 0o600)
+}
+
+// Admins lists the admins of the pinned roster (for notifications).
+func (s *Store) Admins() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []string
+	if s.roster != nil {
+		for _, e := range s.roster.Entries {
+			if e.Role == "admin" {
+				out = append(out, e.User)
+			}
+		}
+	}
+	return out
 }
 
 // Open loads the pinned roster for a hub, if any.
@@ -41,6 +70,9 @@ func Open(stateDir, hubOrigin string) (*Store, error) {
 		return nil, fmt.Errorf("bad hub origin %q", hubOrigin)
 	}
 	s := &Store{path: filepath.Join(stateDir, "roster.json"), origin: strings.TrimRight(hubOrigin, "/"), rpID: u.Hostname()}
+	if _, err := os.Stat(filepath.Join(stateDir, firstUseMarker)); err == nil {
+		s.firstUse = true
+	}
 	data, err := os.ReadFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
@@ -85,6 +117,9 @@ func (s *Store) Accept(sr hub.SignedRoster) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	authority := &r // trust on first use: the roster vouches for its own admin
+	if s.roster == nil && !s.firstUse {
+		return false, errors.New("no pinned team roster on this machine: run `owlid login` again to pin it")
+	}
 	if s.roster != nil {
 		if r.Version <= s.roster.Version {
 			return false, nil
@@ -103,6 +138,10 @@ func (s *Store) Accept(sr hub.SignedRoster) (bool, error) {
 		return false, err
 	}
 	s.signed, s.roster = &sr, &r
+	if s.firstUse {
+		s.firstUse = false
+		_ = os.Remove(filepath.Join(filepath.Dir(s.path), firstUseMarker))
+	}
 	return true, nil
 }
 

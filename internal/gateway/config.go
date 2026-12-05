@@ -30,6 +30,10 @@ type Server struct {
 	Headers map[string]string `yaml:"headers,omitempty"`
 	// Disabled keeps an entry in the file without starting it.
 	Disabled bool `yaml:"disabled,omitempty"`
+	// Literal: use the fields as given, without ${VAR} expansion. Company
+	// servers come from the hub, and the hub must not be able to read the
+	// developer's environment through them.
+	Literal bool `yaml:"-"`
 }
 
 // Config is ~/.owlid/mcp.yaml.

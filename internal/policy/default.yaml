@@ -84,6 +84,28 @@ rules:
              "~/.cursor/hooks.json", "**/.cursor/hooks.json", "~/.gemini/config/hooks.json", "**/.agents/hooks.json",
              "~/.claude.json", "**/.mcp.json", "~/.cursor/mcp.json", "**/.cursor/mcp.json"]
 
+  - id: owlid.credentials
+    tier: critical
+    decision: deny
+    message: Owlid's own credentials (the device token that links this machine to the hub) are off limits to agents.
+    match:
+      kind: [file_read]
+      path: ["~/.owlid/hub.json", "**/.owlid/hub.json", "~/.owlid/company-trust.json", "**/.owlid/daemon.sock"]
+
+  - id: owlid.stop
+    tier: critical
+    decision: escalate
+    message: The agent wants to stop Owlid's daemon, which supervises it.
+    match:
+      command: { program: ["kill", "pkill", "killall", "taskkill", "Stop-Process", "systemctl", "launchctl", "sc", "sc.exe", "Stop-Service"], args_any: ["owlid*", "*owlid.exe", "*owlid*"] }
+
+  - id: owlid.agent_mcp
+    tier: critical
+    decision: escalate
+    message: The agent wants to change its own MCP servers, which could remove Owlid's gateway.
+    match:
+      command: { program: ["claude", "codex", "gemini"], subcommand: ["mcp"] }
+
   - id: owlid.self_control
     tier: critical
     decision: escalate

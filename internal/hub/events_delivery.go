@@ -66,10 +66,31 @@ func publicOnly(_, address string, _ syscall.RawConn) error {
 	}
 	ip := net.ParseIP(host)
 	if ip == nil || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
-		ip.IsUnspecified() || ip.IsMulticast() || ip.IsInterfaceLocalMulticast() {
+		ip.IsUnspecified() || ip.IsMulticast() || ip.IsInterfaceLocalMulticast() || inReserved(ip) {
 		return fmt.Errorf("callback address %s is not public", host)
 	}
 	return nil
+}
+
+// reserved are ranges the standard library's checks leave out: carrier-grade
+// NAT (often internal in clouds), benchmarking, IETF protocol assignments,
+// and NAT64 (which can map to private IPv4).
+var reserved = func() []*net.IPNet {
+	var out []*net.IPNet
+	for _, c := range []string{"100.64.0.0/10", "198.18.0.0/15", "192.0.0.0/24", "64:ff9b::/96", "64:ff9b:1::/48"} {
+		_, n, _ := net.ParseCIDR(c)
+		out = append(out, n)
+	}
+	return out
+}()
+
+func inReserved(ip net.IP) bool {
+	for _, n := range reserved {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 // webhookClient builds the delivery client; allowPrivate is for tests.

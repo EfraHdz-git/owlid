@@ -70,12 +70,12 @@ func TestChatURLs(t *testing.T) {
 		t.Fatalf("new Power Automate host: %v", err)
 	}
 	bad := [][2]string{
-		{"slack", "http://hooks.slack.com/services/x"},          // not https
-		{"slack", "https://hooks.slack.com.evil.example/x"},     // look-alike host
-		{"slack", "https://hooks.slack.com:8443/x"},             // odd port
-		{"slack", "https://169.254.169.254/latest/meta-data"},   // instance metadata
-		{"teams", "https://outlook.office.com/webhook/x"},       // retired connectors
-		{"teams", "https://evil.example/logic.azure.com"},       // host in the path
+		{"slack", "http://hooks.slack.com/services/x"},           // not https
+		{"slack", "https://hooks.slack.com.evil.example/x"},      // look-alike host
+		{"slack", "https://hooks.slack.com:8443/x"},              // odd port
+		{"slack", "https://169.254.169.254/latest/meta-data"},    // instance metadata
+		{"teams", "https://outlook.office.com/webhook/x"},        // retired connectors
+		{"teams", "https://evil.example/logic.azure.com"},        // host in the path
 		{"teams", "https://user:pw@prod.westus.logic.azure.com"}, // credentials in the URL
 	}
 	for _, b := range bad {

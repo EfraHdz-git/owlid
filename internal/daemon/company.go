@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -28,7 +29,7 @@ func (d *Daemon) Company() *gateway.Company {
 	companyOnce.Lock()
 	defer companyOnce.Unlock()
 	if d.company == nil {
-		d.company = &gateway.Company{Log: d.log}
+		d.company = &gateway.Company{Log: d.log, Trusted: d.companyTrusted}
 		if d.stateDir != "" {
 			d.company.Pins = &gateway.PinStore{Path: filepath.Join(d.stateDir, "mcp-pins.json")}
 		}
@@ -71,4 +72,22 @@ func (d *Daemon) callCompanyTool(ctx context.Context, req ipc.Request) ipc.Respo
 	}
 	data, _ := json.Marshal(res)
 	return ipc.Response{Decision: &dec, Result: data}
+}
+
+// CompanyTrustFile holds the company command servers the developer allowed
+// on this machine: server name to the digest of its command and arguments.
+// Only the developer writes it (owlid mcp trust); agents cannot (owlid.tamper
+// covers the Owlid folder).
+func CompanyTrustFile(dir string) string { return filepath.Join(dir, "company-trust.json") }
+
+func (d *Daemon) companyTrusted(server, digest string) bool {
+	if d.stateDir == "" {
+		return false
+	}
+	data, err := os.ReadFile(CompanyTrustFile(d.stateDir))
+	if err != nil {
+		return false
+	}
+	var allowed map[string]string
+	return json.Unmarshal(data, &allowed) == nil && allowed[server] == digest
 }

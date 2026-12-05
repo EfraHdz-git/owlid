@@ -68,6 +68,7 @@ type Client struct {
 
 	settings settingsCache
 	controls func(hub.Controls) // kill switches from the hub (see OnControls)
+	onRoster func(int, []string) // a newer team roster was pinned (see OnRosterChange)
 }
 
 // OnControls sets what to do with the hub's kill switches, delivered with

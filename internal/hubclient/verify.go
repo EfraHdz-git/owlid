@@ -75,8 +75,15 @@ func (c *Client) keepRosterFresh(ctx context.Context, log *slog.Logger) {
 	if c.trust == nil {
 		return
 	}
+	last := c.trust.Version()
 	for {
 		v, err := c.RefreshRoster(ctx)
+		if err == nil && v > last && last > 0 && c.onRoster != nil {
+			c.onRoster(v, c.trust.Admins()) // tell the developer: a roster change decides who may approve
+		}
+		if v > last {
+			last = v
+		}
 		switch {
 		case err != nil:
 			log.Warn("team roster not refreshed", "err", err, "pinned_version", v)
@@ -98,3 +105,8 @@ func (c *Client) RosterVersion() int {
 	}
 	return c.trust.Version()
 }
+
+// OnRosterChange is called when a newer team roster is pinned, with its
+// version and admins. The daemon shows it to the developer: a roster decides
+// who may approve high-risk actions, so a change should never be silent.
+func (c *Client) OnRosterChange(fn func(version int, admins []string)) { c.onRoster = fn }
