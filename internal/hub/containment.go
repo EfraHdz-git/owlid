@@ -2,6 +2,8 @@ package hub
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -199,4 +201,11 @@ func (s *Server) containmentChanged(ctx context.Context, by *User, stop bool, de
 			go s.tellPerson(context.WithoutCancel(ctx), ns, u, "Owlid: agents "+what, text, "containment")
 		}
 	}
+}
+
+// Tag fingerprints the controls, so a device can say which ones it last saw.
+func (c Controls) Tag() string {
+	data, _ := json.Marshal(c)
+	h := sha256.Sum256(data)
+	return hex.EncodeToString(h[:8])
 }

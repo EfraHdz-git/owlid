@@ -14,6 +14,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -172,12 +173,14 @@ func (c *Client) Park(ctx context.Context, id string) error {
 func (c *Client) Run(ctx context.Context, log *slog.Logger, resolve func(hub.Decision) error) {
 	go c.keepRosterFresh(ctx, log)
 	backoff := time.Second
+	controlsTag := "" // the controls this device last saw: the hub answers at once when they change
 	for ctx.Err() == nil {
 		var out struct {
-			Decisions []hub.Decision `json:"decisions"`
-			Controls  *hub.Controls  `json:"controls"`
+			Decisions   []hub.Decision `json:"decisions"`
+			Controls    *hub.Controls  `json:"controls"`
+			ControlsTag string         `json:"controls_tag"`
 		}
-		if err := c.call(ctx, c.poll, http.MethodGet, "/device/v1/events?wait=50", nil, &out); err != nil {
+		if err := c.call(ctx, c.poll, http.MethodGet, "/device/v1/events?wait=50&controls="+url.QueryEscape(controlsTag), nil, &out); err != nil {
 			if ctx.Err() != nil {
 				return
 			}
@@ -193,6 +196,9 @@ func (c *Client) Run(ctx context.Context, log *slog.Logger, resolve func(hub.Dec
 		backoff = time.Second
 		if fn := c.controls(); out.Controls != nil && fn != nil {
 			fn(*out.Controls)
+		}
+		if out.ControlsTag != "" {
+			controlsTag = out.ControlsTag
 		}
 		var ack []string
 		for _, d := range out.Decisions {
