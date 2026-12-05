@@ -243,6 +243,10 @@ func (s *Server) whatsappRelay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, rep := range in.Replies {
+		if !s.store.firstRelay(r.Context(), rep.MessageID) {
+			s.log.Info("whatsapp relay: repeated message ignored", "message_id", rep.MessageID)
+			continue
+		}
 		msg, err := s.applyButton(r.Context(), rep)
 		if err != nil {
 			s.log.Warn("whatsapp button refused", "from", rep.From, "err", err)
@@ -294,4 +298,20 @@ func (s *Server) applyButton(ctx context.Context, rep relayed) (string, error) {
 	s.decided(ctx, req)
 	verb := map[bool]string{true: "Approved", false: "Denied"}[d.Approved]
 	return fmt.Sprintf("Owlid: %s. The agent on %s will be told now.", verb, s.deviceName(ctx, req)), nil
+}
+
+const relaySeenSchema = `CREATE TABLE IF NOT EXISTS relay_seen (message_id TEXT PRIMARY KEY, at INTEGER NOT NULL);`
+
+// firstRelay records a relayed WhatsApp message id and reports whether it
+// is new: a replayed relay body (a captured, re-sent request) does nothing.
+func (s *Store) firstRelay(ctx context.Context, messageID string) bool {
+	if messageID == "" {
+		return true // nothing to deduplicate on; decisions are idempotent anyway
+	}
+	res, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO relay_seen (message_id, at) VALUES (?, ?)`, messageID, s.now().Unix())
+	if err != nil {
+		return true
+	}
+	n, _ := res.RowsAffected()
+	return n == 1
 }

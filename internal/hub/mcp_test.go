@@ -85,11 +85,41 @@ func connect(t *testing.T, e *hubtest.Env, p *hubtest.Person) (access, refresh s
 	base.Set("code_verifier", verifier)
 	tok := token(base, 200)
 	token(base, 400) // codes are single use
-	// Refresh tokens rotate: the old one stops working.
+	// Refresh tokens rotate (reuse is tested in TestRefreshTokenReuseRevokes).
 	ref := hubtest.Str(tok["refresh_token"])
 	fresh := token(url.Values{"grant_type": {"refresh_token"}, "refresh_token": {ref}}, 200)
-	token(url.Values{"grant_type": {"refresh_token"}, "refresh_token": {ref}}, 400)
 	return hubtest.Str(fresh["access_token"]), hubtest.Str(fresh["refresh_token"])
+}
+
+// A refresh token works once. Presenting a used one again means it was
+// copied: the whole connection is revoked (the fresh tokens too) and the
+// security group hears about it.
+func TestRefreshTokenReuseRevokes(t *testing.T) {
+	e, _ := buttonsEnv(t)
+	admin := e.Person("ad", "admin")
+	p := e.Person("st", "staff")
+	access, refresh := connect(t, e, p)
+	post := func(form url.Values) int {
+		res, err := e.Srv.Client().PostForm(e.Srv.URL+"/oauth/token", form)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		return res.StatusCode
+	}
+	rotate := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}}
+	if post(rotate) != 200 {
+		t.Fatal("first use of a refresh token works")
+	}
+	if post(rotate) != 400 {
+		t.Fatal("a used refresh token must not work again")
+	}
+	if _, _, _, err := e.Store.TokenUser(context.Background(), access, "access"); err == nil {
+		t.Fatal("reuse must revoke the connection's other tokens")
+	}
+	if f := admin.Get("/api/console/findings?status=open", 200); !strings.Contains(f, "oauth_token_reuse") {
+		t.Fatalf("reuse is a finding: %s", f)
+	}
 }
 
 func session(t *testing.T, e *hubtest.Env, access string) *mcp.ClientSession {
