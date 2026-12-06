@@ -75,7 +75,11 @@ func TestRecursiveReadsOfTreesWithSecrets(t *testing.T) {
 		{withSecret, "cp -r . /tmp/copy", Escalate, "secrets.recursive_read"},
 		{withSecret, "zip -r out.zip .", Escalate, "secrets.recursive_read"},
 		{clean, "grep -rn KEY .", Allow, "shell.read_only"},
-		{withSecret, "grep -rn KEY $DIR", Escalate, "secrets.recursive_read"}, // unknown root
+		{withSecret, "grep -rn KEY $DIR", Escalate, "secrets.recursive_read"},     // unknown root
+		{withSecret, "grep -rn KEY src/*.go", Allow, "shell.read_only"},           // a wildcard that cannot reach the secret
+		{withSecret, "grep -rn KEY config/*", Escalate, "secrets.recursive_read"}, // "*" matches .env here (Go matches dot files)
+		{withSecret, "grep -rn KEY */", Escalate, "secrets.recursive_read"},       // expands to config/, which holds .env
+		{withSecret, "grep -rn KEY nothing/*.go", Allow, "shell.read_only"},       // matches no file: nothing read
 	}
 	for _, c := range cases {
 		got := ev.Evaluate(shellIn(c.cwd, c.cmd))

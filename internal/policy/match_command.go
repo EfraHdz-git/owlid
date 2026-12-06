@@ -51,6 +51,13 @@ var globalValueFlags = map[string]map[string]bool{
 	"npm":     flagSet("--prefix", "-w", "--workspace"),
 	"pnpm":    flagSet("-C", "--dir", "--filter", "-F"),
 	"yarn":    flagSet("--cwd"),
+	// Agent CLIs: "claude -p --resume $ID ..." has no subcommand ($ID is
+	// the session, not a possible "mcp").
+	"claude": flagSet("-r", "--resume", "--session-id", "--model", "--fallback-model", "--output-format", "--input-format",
+		"--append-system-prompt", "--system-prompt", "--permission-mode", "--allowedTools", "--allowed-tools", "--disallowedTools",
+		"--disallowed-tools", "--add-dir", "--settings", "--mcp-config", "--max-turns", "--agents", "--effort", "--setting-sources"),
+	"codex":  flagSet("-m", "--model", "-c", "--config", "-p", "--profile", "-C", "--cd", "-s", "--sandbox", "-a", "--ask-for-approval", "-i", "--image"),
+	"gemini": flagSet("-m", "--model", "-p", "--prompt", "-r", "--resume", "--include-directories", "--approval-mode"),
 }
 
 // subcommandMatches tests the first non-flag argument against subs.

@@ -29,6 +29,23 @@ func (e *env) scopeHits(m *Matcher, c *Command, restrictive bool) (ok, uncertain
 			return true, false
 		}
 	}
+	// A wildcard with no run-time parts reads what it expands to now. Go's
+	// "*" also matches dot files (the shell's does not), so this errs
+	// towards finding a secrets file, never away from it.
+	for _, g := range c.ReadGlobs {
+		matches, err := filepath.Glob(filepath.FromSlash(e.resolve(g)))
+		if err != nil {
+			if restrictive {
+				return true, true
+			}
+			continue
+		}
+		for _, m2 := range matches {
+			if e.treeHas(m, filepath.ToSlash(m2)) {
+				return true, false
+			}
+		}
+	}
 	if restrictive && c.ReadsUnknown {
 		return true, true
 	}

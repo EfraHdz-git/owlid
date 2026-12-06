@@ -239,9 +239,12 @@ func (p *psAnalyzer) write(c *Command, x Arg) {
 }
 
 func (p *psAnalyzer) read(c *Command, x Arg) {
-	if x.Literal && !x.Glob {
+	switch {
+	case x.Literal && !x.Glob:
 		c.ReadRoots = append(c.ReadRoots, p.sc.rebase(x.Value))
-	} else {
+	case x.Literal:
+		c.ReadGlobs = append(c.ReadGlobs, p.sc.rebase(x.Value))
+	default:
 		c.ReadsUnknown = true
 	}
 }
