@@ -10,8 +10,8 @@ import (
 	"github.com/EfraHdz-git/owlid/internal/hub"
 	"github.com/EfraHdz-git/owlid/internal/posture"
 	"github.com/EfraHdz-git/owlid/internal/stats"
-	"github.com/EfraHdz-git/owlid/internal/tokens"
 	"github.com/EfraHdz-git/owlid/internal/task"
+	"github.com/EfraHdz-git/owlid/internal/tokens"
 )
 
 // DeviceSettings are the company settings a device needs to know.

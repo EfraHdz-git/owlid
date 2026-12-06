@@ -18,7 +18,6 @@ import (
 	"github.com/EfraHdz-git/owlid/internal/approval"
 	"github.com/EfraHdz-git/owlid/internal/attention"
 	"github.com/EfraHdz-git/owlid/internal/audit"
-	"github.com/EfraHdz-git/owlid/internal/tokens"
 	"github.com/EfraHdz-git/owlid/internal/bundles"
 	"github.com/EfraHdz-git/owlid/internal/config"
 	"github.com/EfraHdz-git/owlid/internal/event"
@@ -28,6 +27,7 @@ import (
 	"github.com/EfraHdz-git/owlid/internal/monitor"
 	"github.com/EfraHdz-git/owlid/internal/policy"
 	"github.com/EfraHdz-git/owlid/internal/presence"
+	"github.com/EfraHdz-git/owlid/internal/tokens"
 	"github.com/EfraHdz-git/owlid/internal/version"
 )
 

@@ -28,9 +28,9 @@ import (
 	"github.com/EfraHdz-git/owlid/internal/ipc"
 	"github.com/EfraHdz-git/owlid/internal/notify"
 	"github.com/EfraHdz-git/owlid/internal/paths"
-	"github.com/EfraHdz-git/owlid/internal/tokens"
 	"github.com/EfraHdz-git/owlid/internal/policy"
 	"github.com/EfraHdz-git/owlid/internal/presence"
+	"github.com/EfraHdz-git/owlid/internal/tokens"
 	"github.com/EfraHdz-git/owlid/internal/ui"
 )
 
