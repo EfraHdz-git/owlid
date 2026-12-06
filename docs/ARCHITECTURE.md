@@ -1,6 +1,6 @@
 # Owlid v1 Architecture
 
-> Status: implemented through phase 7; phase 8 (Microsoft Teams and Slack channels, section 10.1) planned. See docs/ROADMAP.md; evaluation in eval/README.md; paper draft in docs/paper/owlid.md. Owlid was previously developed as "Orchid" (v0, Python);
+> Status (2026-12-06): implemented through phase 10: phase 8 step 1 (Teams and Slack alert channels, section 10.1), phase 9 (token usage and cost, 10.2) and phase 10 (context backup and restore, 10.3). Released: v1.0.1; phases 9 and 10 ship in the next release. See docs/ROADMAP.md; evaluation in eval/README.md; paper draft in docs/paper/owlid.md. Owlid was previously developed as "Orchid" (v0, Python);
 > that implementation is preserved under the `v0-python` tag. Project home: https://owlid.codetrend.com
 
 ## Architecture at a glance
@@ -71,7 +71,7 @@ flowchart LR
     A3["Antigravity CLI"] --> H
     A4["Cursor"] --> H
     A5["other CLIs via owlid run / shims"] --> D
-    H -- "local IPC" --> D["owlid daemon<br/>policy · lead agent · approvals<br/>audit (SQLite) · outbox · local UI"]
+    H -- "local IPC" --> D["owlid daemon<br/>policy · approvals · audit (SQLite)<br/>MCP gateway · token usage · backups · local UI"]
     H -. "daemon down" .-> S["critical rules<br/>(evaluated in the hook)"]
     D --> N1["local notifiers<br/>(desktop, ntfy)"]
   end
@@ -179,6 +179,13 @@ Plain HTML, CSS and JavaScript embedded in the binary (`go:embed`), so `go insta
 
 Security: loopback only; requests with a foreign `Host` (DNS rebinding) or `Origin` are refused; every API call needs a random session token that exists only in the daemon's memory and reaches the browser through `owlid ui` in a URL fragment; `owlid ui` is a critical self-control command for agents; a strict Content-Security-Policy forbids inline scripts, and agent-controlled text is only ever inserted as text. Limit: a process running as the same user with arbitrary code execution could reach the daemon as the user can, so local approval surfaces are as strong as the gate on agents' code execution; approvals that need a credential the agent never holds (passkeys) arrive with the hub.
 
+#### 5.2.7 Token usage and context backups
+
+Two background loops read what the agents already write to disk, with no change to the agents:
+
+- **Token usage** (phase 9, section 10.2): every 2 minutes the daemon reads new lines of Claude Code transcripts and Codex session files into `tokens.db` (one row per model call), and every hour sends daily sums to the hub while the company has reports on. `owlid tokens` reads the same store without a hub.
+- **Context backups** (phase 10, section 10.3): every 5 minutes the daemon copies what changed in agents' conversations, memory and rules into the backup folder (on the machine only), and prunes old copies once a day. `owlid backup restore` puts a conversation back so the agent can resume it.
+
 ### 5.3 Hub: `owlid hub`
 
 Optional server, the same binary: `owlid hub serve`. Storage is SQLite today (one file, nightly snapshots with `owlid hub backup`); Postgres is planned for multi-instance and hosted (Owlid Cloud) deployments, behind the same store interface. Self-hosted or hosted. Demo: https://owlid.codetrend.com.
@@ -205,7 +212,11 @@ Implemented later (phases 4 to 6):
 - **Reports**: daily per-repository counts from devices, the autonomy rate and near misses, a weekly summary to admins.
 - **Exports**: signed hub export, OpenTelemetry (OTLP logs), with the signed device audit export on the CLI.
 
-Planned: Microsoft Teams and Slack channels with an email notifier (phase 8, section 10.1), OIDC SSO, per-surface rate limits and daily caps, Postgres for multi-instance hubs.
+Implemented later still (phases 8 and 9):
+- **Chat channels** (section 10.1): Microsoft Teams and Slack alert cards for requests, findings, containment and the weekly summary.
+- **Token usage** (section 10.2): daily token counts from every device, priced at query time; the console's Token usage page and the `token_usage` MCP tool.
+
+Planned: interactive Teams and Slack approvals and an email notifier (phase 8 step 2), OIDC SSO, per-surface rate limits and daily caps, Postgres for multi-instance hubs.
 
 ### 5.4 CLI
 
@@ -217,6 +228,9 @@ Planned: Microsoft Teams and Slack channels with an email notifier (phase 8, sec
 | `owlid run <cmd>` / `owlid shim add <name>` | Launch-time policy for tools without hooks |
 | `owlid login` | Enroll the device with a hub |
 | `owlid replay <file>` | Re-run recorded tool calls through the current policy (evaluation) |
+| `owlid tokens [--days 7] [--by model\|agent\|project\|day]` | Tokens the agents on this machine used and their list-price cost (section 10.2) |
+| `owlid backup [status\|now\|list\|show\|restore\|verify\|prune]` | Copies of agents' conversations, memory and rules; restore a conversation and resume it (section 10.3) |
+| `owlid admin sign roster` | Sign the team roster from an admin's own machine with the OS passkey API, against the roster that machine trusts (section 12.4) |
 | `owlid tray` | The Owlid eye in the notification area (Windows, Linux): coral badge when approvals wait, a session is paused or agents are stopped, grey when the daemon is down (agents unsupervised); menu to open approvals or the console, switch desk or away, resume paused sessions, start the daemon. A separate process that only talks to the daemon over the local socket, so closing it never stops supervision; `owlid service install` starts it at logon |
 
 ## 6. Canonical event model
@@ -307,12 +321,12 @@ presence:
 - Layers apply in order: built-in pack, **profile** (`owlid profile use admin|staff|senior|junior`), user, repo. A later layer can add rules, `disable` rules, turn rules into allows (`allow: [ids]`, keeping their match), replace rules, and assign approvers (`route: {id: ["@group"]}`). Rules with tier `critical` can never be disabled, allowed, replaced or re-routed.
 - A profile is a **locked** layer: later layers can tighten it but never relax it. Its rules cannot be disabled, allowed, replaced or re-routed, and its `default` and `opaque` verdicts can only be made more severe. A layer that tries is rejected and the daemon keeps the last good policy.
 - An escalation with approvers is never sent to the agent's native prompt (the requester would approve their own request) and never satisfied by a grant; the approval manager rejects approval by the requester. Until the hub delivers requests to approvers (phase 3), such calls are denied with the approvers named.
-- `command` matchers: `program` (globs on the base name, `.exe` stripped), `subcommand` (first non-flag argument), `flags_any` (`-rf` counts as `r` and `f`; `--force-with-lease=x` as `force-with-lease`), `args_any` (case-sensitive globs on single arguments, where `*` also crosses `/`). Arguments computed at run time (`$FLAGS`) count as a possible match for escalate and deny rules, never for allow rules, unless the word cannot start with `-` (`"$HOME/x"`).
+- `command` matchers: `program` (globs on the base name, `.exe` stripped), `subcommand` (first non-flag argument; the values of known global flags are skipped, for example `claude --resume <id> -p` or `codex -m <model> exec`, so a flag's value is never mistaken for a subcommand), `flags_any` (`-rf` counts as `r` and `f`; `--force-with-lease=x` as `force-with-lease`), `args_any` (case-sensitive globs on single arguments, where `*` also crosses `/`). Arguments computed at run time (`$FLAGS`) count as a possible match for escalate and deny rules, never for allow rules, unless the word cannot start with `-` (`"$HOME/x"`).
 - Before matching, the shell analyzer resolves what it can statically: brace expansion, `$'...'` quoting, literal variables assigned earlier in the same script (`F=.env; cat $F`), `$HOME`/`$PWD`, and literal `cd` for later relative paths. Anything it cannot follow stays conservative. A wildcard or run-time value that may name a protected path turns a deny into an escalation, so a human looks instead of a silent pass or a false block.
 - `opaque: {decision, tier}` sets the verdict for unanalyzable commands (default escalate, high); profiles may relax it. A relaxed opaque verdict never silences a path rule: paths an opaque command names are still checked, and the most severe verdict wins.
 - Interpreter programs (`python -c`, `node -e`, heredoc and here-string programs) cannot be analyzed, but their string literals that look like paths are checked like arguments, so `open(os.path.expanduser("~/.codex/hooks.json"), "w")` meets the supervisor-tamper rule.
 - The analyzer also records each command's **effects**: write targets (output redirects, `tee`, `cp`/`mv`/`ln`/`install` destinations, `mkdir`, `touch`, `rm`, `chmod` targets, `sed -i` files, `dd of=`, `curl -o`, `wget -O`) and **recursive read roots** (`grep -r`, `rg --hidden`/`--no-ignore`, `cp -r`, `tar c`, `zip -r`, `rsync -r`). `outside_cwd: true` on a shell rule matches write targets only (reading outside the project is fine); a write target computed at run time counts as possibly outside.
-- `recursive: true` matches when a recursive read root contains a file matching `path`. This is the one check that looks at the file system: the daemon walks the tree (depth 4, at most 20,000 entries, skipping `.git`, `node_modules` and other generated trees), so `grep -r KEY .` escalates in a repository that has a `.env` and runs freely in one that does not.
+- `recursive: true` matches when a recursive read root contains a file matching `path`. This is the one check that looks at the file system: the daemon walks the tree (depth 4, at most 20,000 entries, skipping `.git`, `node_modules` and other generated trees), so `grep -r KEY .` escalates in a repository that has a `.env` and runs freely in one that does not. A literal glob among the read roots (`grep -rn x internal/hub/*.go`) is expanded and each match checked, rather than treated as an unknown root (2026-12-06; it used to escalate every such grep); a glob that fails to expand still escalates.
 - File-tool paths with wildcards (the Grep tool's `glob`, such as `.env*`) are checked like shell wildcards: they can only possibly match, so they never allow and turn a deny into an escalation.
 - Every decision carries the winning `rule_id`, `tier` and message.
 - A policy file that fails validation does not take effect. The daemon keeps the last good policy in force and `doctor` reports degraded.
@@ -421,7 +435,9 @@ Owlid has no mobile app. AI assistants the user already has are the interface.
 | `deny` | decides directly |
 | `approve` | low/medium: sends a WhatsApp code, then approves with it; high/critical: returns the passkey link |
 | `card_decide`, `card_status` | app-only (`_meta.ui.visibility: ["app"]`), used by the approval card |
-| `answer`, `stop_session`, `propose_rule`, `apply_rule` | planned |
+| `answer` | answers an agent's question (low/medium): sends a WhatsApp code naming the exact answers, then answers with it |
+| `token_usage` | read-only: tokens and list-price cost, the team's for admins and staff, otherwise the person's own devices (section 10.2) |
+| `stop_session`, `propose_rule`, `apply_rule` | planned |
 
 Results label agent-produced text (commands, paths) as untrusted data.
 
@@ -436,7 +452,7 @@ MCP Events are implemented in Go as a thin layer in front of the MCP SDK on `/mc
 | Claude | Scheduled task (claude.ai "Scheduled") calling `inbox` with `since_minutes: 60` | hourly at most | works today with the connector, no code; **phone push verified 2026-11-30** |
 | Claude | Routine fired by the hub (`POST /v1/claude_code/routines/{id}/fire`); each person connects their routine and token in the console (or `owlid hub user claude`); the run calls `explain` and Claude pushes its one-line result | about 1 s after WhatsApp (measured) | **live, verified 2026-11-30** |
 | ChatGPT | MCP Events (`approval.requested`, and `owlid.notice` for news meant for the person; webhook delivery, Standard Webhooks signatures; Work plans) | about 1 s (measured) | **live, verified 2026-11-30** |
-| Any | WhatsApp (live), company webhook (live), ntfy (daemon), Microsoft Teams, Slack and email (phase 8, planned) | instant | baseline, no AI vendor dependency |
+| Any | WhatsApp (live), company webhook (live), ntfy (daemon), Microsoft Teams and Slack alert cards (live, phase 8 step 1), email (planned) | instant | baseline, no AI vendor dependency |
 
 **WhatsApp** uses the WhatsApp Business Cloud API with pre-approved templates (`owlid_request_quick`, `owlid_request_review`). Button taps reach only the number's webhook; its owner relays `owlid:` payloads to the hub (`POST /whatsapp/v1/relay`, HMAC-signed), and the hub checks the relay signature, its own payload MAC (bound to the approver's phone, keyed by a key derived from the hub's seed for this purpose only), the sender, the separation of duties and the tier.
 
@@ -626,7 +642,7 @@ Owlid does not train general code models; frontier models are rented for open-en
 | QR codes | `rsc.io/qr` | Tiny, no dependencies |
 | UI | Local UI and hub approval pages: plain HTML/JS (no build step, strict CSP); hub console: React + Vite + TypeScript, built output committed and embedded with `go:embed`. One visual language across the three, in the style of a cloud console: dark top bar, grouped side navigation, breadcrumbs, containers, light and dark themes from shared tokens | Smallest attack surface where approvals happen; a real framework where the UI is rich; `go install` never needs Node; an administrator recognises the layout at once |
 | Telemetry export | OpenTelemetry (OTLP logs over HTTP, JSON), signed JSONL exports, Standard Webhooks | Companies keep data in their existing tools |
-| Release (planned) | goreleaser, cosign signatures, SBOM; Homebrew, Scoop, `go install` | Trustworthy distribution for a tool that sees everything |
+| Release | goreleaser, cosign signatures, SBOM, one-line installers that verify checksum and signature (in place since v1.0.0); Homebrew and Scoop planned; `go install` | Trustworthy distribution for a tool that sees everything |
 
 ## 15. Repository layout
 
@@ -656,13 +672,21 @@ internal/
   task/                the developer's latest request from a transcript (opt-in task context)
   redact/              credential masking before anything leaves the machine
   monitor/             security detectors and indicators
+  posture/             agents installed and hooked, MCP servers, unsupervised sessions
+  presence/            OS idle time for desk and away
   stats/               daily per-repository counts for reports
+  tokens/              token usage from agent transcripts, list prices, daily sums
+  backup/              versioned copies of agent conversations, memory and rules; restore
+  passkey/             OS passkey API for signing on the admin's own machine (Windows)
   desktop/             native notifications
+  tray/                notification-area icon
   qrcode/              walk-up QR rendering
+  version/             build version
   cli/                 subcommands
 web/console/           hub console source (React + Vite); builds into internal/hub/console/dist
 eval/                  evaluation harness (separate module): dataset, judge, runs, report
-docs/                  this file, ROADMAP.md, deploy/enforce.md, paper/owlid.md
+docs/                  this file, ROADMAP.md, compliance-mapping.md, deploy/enforce.md, paper/owlid.md
+scripts/               build-hub.ps1, restore-proof.sh (end-to-end restore check with real agents)
 ```
 
 ## 16. Non-goals
