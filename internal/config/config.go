@@ -34,6 +34,38 @@ type Config struct {
 	UIPort   int       `yaml:"ui_port,omitempty"`
 	Ntfy     *Ntfy     `yaml:"ntfy,omitempty"`
 	WhatsApp *WhatsApp `yaml:"whatsapp,omitempty"`
+	Backup   *Backup   `yaml:"backup,omitempty"`
+}
+
+// Backup configures the copies of agent conversations, memory and rules.
+type Backup struct {
+	Enabled  *bool  `yaml:"enabled,omitempty"`   // default true
+	Dir      string `yaml:"dir,omitempty"`       // default <state dir>/backups
+	KeepDays int    `yaml:"keep_days,omitempty"` // default 90; the newest copy of a file is always kept
+}
+
+// DefaultBackupKeepDays is how long older copies are kept.
+const DefaultBackupKeepDays = 90
+
+// BackupOn tells whether the daemon backs up agent context.
+func (c *Config) BackupOn() bool {
+	return c.Backup == nil || c.Backup.Enabled == nil || *c.Backup.Enabled
+}
+
+// BackupDir is the backup folder (stateDir is Owlid's state directory).
+func (c *Config) BackupDir(stateDir string) string {
+	if c.Backup != nil && c.Backup.Dir != "" {
+		return c.Backup.Dir
+	}
+	return filepath.Join(stateDir, "backups")
+}
+
+// BackupKeepDays is how many days of older copies are kept.
+func (c *Config) BackupKeepDays() int {
+	if c.Backup != nil && c.Backup.KeepDays > 0 {
+		return c.Backup.KeepDays
+	}
+	return DefaultBackupKeepDays
 }
 
 // WhatsApp configures notifications through the WhatsApp Business Cloud API.

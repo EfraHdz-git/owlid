@@ -21,6 +21,7 @@ import (
 	"github.com/EfraHdz-git/owlid/internal/adapter/cursor"
 	"github.com/EfraHdz-git/owlid/internal/approval"
 	"github.com/EfraHdz-git/owlid/internal/audit"
+	"github.com/EfraHdz-git/owlid/internal/backup"
 	"github.com/EfraHdz-git/owlid/internal/config"
 	"github.com/EfraHdz-git/owlid/internal/daemon"
 	"github.com/EfraHdz-git/owlid/internal/event"
@@ -212,6 +213,7 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		d.SetTokens(ts)
 		go d.WatchTokens(ctx)
 	}
+	startBackups(ctx, d, dir, log)
 	enableNotifier(ctx, d, dir, store, log)
 	startUI(ctx, d, store, dir, log)
 	log.Info("owlid daemon listening", "socket", sock, "state", dir)
@@ -221,6 +223,24 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 	}
 	log.Info("owlid daemon stopped")
 	return ExitOK
+}
+
+// startBackups keeps copies of agent conversations, memory and rules
+// unless config.yaml turns them off.
+func startBackups(ctx context.Context, d *daemon.Daemon, dir string, log *slog.Logger) {
+	cfg, err := config.Load(dir)
+	if err != nil || !cfg.BackupOn() {
+		return
+	}
+	bs, err := backup.Open(cfg.BackupDir(dir))
+	if err != nil {
+		log.Warn("context backups off", "err", err)
+		return
+	}
+	go func() {
+		defer func() { _ = bs.Close() }()
+		d.WatchBackups(ctx, bs, cfg.BackupKeepDays())
+	}()
 }
 
 // enableNotifier turns on away mode support when config.yaml configures a
