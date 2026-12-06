@@ -57,6 +57,7 @@ func commands() []command {
 		{name: "shim", summary: "Manage PATH shims for tools without hooks: add, remove, list, dir", run: runShim},
 		{name: "login", summary: "Link this machine to an Owlid hub: owlid login https://hub.example.com", run: runLogin},
 		{name: "logout", summary: "Unlink this machine from its hub", run: runLogout},
+		{name: "tokens", summary: "Tokens and list-price cost of your agents on this machine: owlid tokens --by model", run: runTokens},
 		{name: "admin", summary: "Admin tasks on your own machine: owlid admin sign roster", run: runAdmin},
 		{name: "hub", summary: "Run and administer an Owlid hub server: owlid hub serve", run: runHub},
 	}

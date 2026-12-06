@@ -18,6 +18,7 @@ import (
 	"github.com/EfraHdz-git/owlid/internal/approval"
 	"github.com/EfraHdz-git/owlid/internal/attention"
 	"github.com/EfraHdz-git/owlid/internal/audit"
+	"github.com/EfraHdz-git/owlid/internal/tokens"
 	"github.com/EfraHdz-git/owlid/internal/bundles"
 	"github.com/EfraHdz-git/owlid/internal/config"
 	"github.com/EfraHdz-git/owlid/internal/event"
@@ -33,6 +34,7 @@ import (
 // Daemon decides tool calls and records every decision.
 type Daemon struct {
 	audit    *audit.Store
+	tokens   *tokens.Store
 	policies *policyCache
 	log      *slog.Logger
 	now      func() time.Time

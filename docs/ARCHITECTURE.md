@@ -459,6 +459,22 @@ The company webhook already sends every request as signed JSON for a company's o
 
 **Why not the old connectors.** Microsoft is retiring the Office 365 "Incoming Webhook" connectors for Teams in favor of Workflows, so Owlid targets Workflows webhooks from the start.
 
+### 10.2 Token usage and cost (phase 9, implemented 2026-12-06)
+
+The agents already record what each model call used; the daemon reads it from their own files, so no agent change and no proxy is needed:
+
+| Agent | Source | Counted once by |
+|---|---|---|
+| Claude Code | Transcripts (`~/.claude/projects/**.jsonl`, subagents included): input, cache read, 5-minute and 1-hour cache writes, output (thinking included) | The message id (one response is logged as several lines, about 2.3 per call in practice) |
+| Codex | Session files (`~/.codex/sessions/**.jsonl`): per-response records with the model; older versions only write running totals, whose steps are used | The response id; a session with records never also counts its running totals |
+| Cursor, Antigravity | Not available locally | Later, from the vendor's team usage API |
+
+- The daemon reads only complete lines, from where it stopped (a file that shrank is read again; ids prevent double counting), every 2 minutes, into `tokens.db` (one row per call). Every hour it sends the last 8 days as daily sums per agent, model, repository and price tier: numbers and names only (data class D), under the company's Reports switch. The hub replaces each day's figures, so repeats are harmless.
+- Prices are applied at query time from a dated list-price table (Anthropic models; per million tokens; cache writes at 1.25x and 2x input). Admins add or override prices under `prices` in hub.yaml, for a negotiated rate or a provider not in the table (OpenAI's Codex models today). A model without a price is counted in tokens and named, never silently left out of a total. Claude Haiku 5.5 is priced by prompt size, so each call is classified by its own prompt, not by the day's sum.
+- On a subscription plan the cost is what the same use would cost on the API, labelled as such, not the bill.
+- Who sees what: admins and staff see the team (by person, device, agent, model, repository or day); everyone else their own devices. Surfaces: the console's Token usage page, the assistants' `token_usage` tool, and `owlid tokens` on a machine (works without a hub).
+- Verified (2026-12-06): on a frozen copy of 462 MB of real transcripts, Owlid's totals matched an independent script exactly for every model (calls, tokens and cost to the cent; Codex included). A live Claude Code request priced by Owlid matched Claude Code's own reported cost exactly. Known gap: Claude Code makes a small background call per session (about $0.001, naming the session) that its transcript does not record.
+
 ## 11. Data classes and transport
 
 | Class | Content | Leaves the machine |
@@ -466,7 +482,7 @@ The company webhook already sends every request as signed JSON for a company's o
 | A | Transcripts, prompts, full tool inputs, file contents | Never, with one opt-in exception: the developer's latest request (redacted, 300 characters) with an escalation, when the company turns on task context (section 5.2.1) |
 | B | The escalated action: command, paths, diff excerpt, rule, explanation, with secrets redacted | Only when escalated remotely |
 | C | Decision metadata (section 6 audit fields, no content) | If org/user enables `telemetry: metadata` |
-| D | Aggregates (autonomy rate, counts, cost) | If reporting is enabled (implemented: daily counts per repository, company switch on the Reports page, on by default) |
+| D | Aggregates (autonomy rate, counts, token counts) | If reporting is enabled (implemented: daily counts per repository and daily token counts per agent, model and repository; company switch on the Reports page, on by default) |
 
 Redaction runs on the daemon before anything is queued: secret patterns, high-entropy tokens, and paths matched by `critical` rules. The effective telemetry setting is always visible to the developer.
 

@@ -28,6 +28,7 @@ import (
 	"github.com/EfraHdz-git/owlid/internal/ipc"
 	"github.com/EfraHdz-git/owlid/internal/notify"
 	"github.com/EfraHdz-git/owlid/internal/paths"
+	"github.com/EfraHdz-git/owlid/internal/tokens"
 	"github.com/EfraHdz-git/owlid/internal/policy"
 	"github.com/EfraHdz-git/owlid/internal/presence"
 	"github.com/EfraHdz-git/owlid/internal/ui"
@@ -204,6 +205,13 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 	defer stop()
 	d := daemon.New(store, log)
 	d.SetPresence(presence.System(), 0)
+	if ts, err := tokens.Open(filepath.Join(dir, "tokens.db")); err != nil {
+		log.Warn("token usage off", "err", err)
+	} else {
+		defer func() { _ = ts.Close() }()
+		d.SetTokens(ts)
+		go d.WatchTokens(ctx)
+	}
 	enableNotifier(ctx, d, dir, store, log)
 	startUI(ctx, d, store, dir, log)
 	log.Info("owlid daemon listening", "socket", sock, "state", dir)

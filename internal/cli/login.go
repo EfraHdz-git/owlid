@@ -122,6 +122,7 @@ func hubChannel(ctx context.Context, d *daemon.Daemon, dir string, store *audit.
 	c.OnRosterChange(d.RosterChanged)
 	go c.WatchProfile(ctx, log, dir)
 	go d.ReportUsage(ctx, c)
+	go d.ReportTokens(ctx, c)
 	go c.WatchCatalog(ctx, log, func(cat gateway.CompanyCatalog) { d.ApplyCatalog(ctx, cat) },
 		func(bc bundles.Context) { d.ApplyContext(ctx, bc) })
 	c.ReportAudit(ctx, store, log)
