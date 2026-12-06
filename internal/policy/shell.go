@@ -26,6 +26,9 @@ type Command struct {
 	// cp -r, tar c, ...). ReadsUnknown marks a root computed at run time.
 	ReadRoots    []string
 	ReadsUnknown bool
+	// ReadGlobs are read roots written with wildcards but no run-time
+	// parts ("internal/*.go"): checked by expanding them on disk.
+	ReadGlobs []string
 	// RedirectOnly marks a pseudo-command that carries only a statement's
 	// redirection targets (for example the "/dev/sda" in "ls > /dev/sda").
 	RedirectOnly bool

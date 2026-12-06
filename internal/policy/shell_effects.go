@@ -122,9 +122,12 @@ func (a *analyzer) reads(c *Command, xs ...Arg) {
 		xs = []Arg{{Value: ".", Literal: true, Pattern: ".", NotFlag: true}}
 	}
 	for _, x := range xs {
-		if x.exact() {
+		switch {
+		case x.exact():
 			c.ReadRoots = append(c.ReadRoots, a.sc.rebase(x.Value))
-		} else {
+		case x.Literal && x.Glob:
+			c.ReadGlobs = append(c.ReadGlobs, a.sc.rebase(x.Value)) // known text, expanded by the shell
+		default:
 			c.ReadsUnknown = true
 		}
 	}
