@@ -22,6 +22,7 @@ import (
 
 	"github.com/EfraHdz-git/owlid/internal/config"
 	"github.com/EfraHdz-git/owlid/internal/lead"
+	"github.com/EfraHdz-git/owlid/internal/tokens"
 )
 
 //go:embed web
@@ -50,6 +51,9 @@ type Config struct {
 	AllowPrivateWebhooks bool `yaml:"-"`
 	// LeadJudge replaces the Bedrock lead agent (tests).
 	LeadJudge lead.Judge `yaml:"-"`
+	// Prices overrides or adds model prices for token costs (US dollars per
+	// million tokens), for a negotiated rate or a model not in the table.
+	Prices tokens.Prices `yaml:"prices,omitempty"`
 }
 
 // LoadConfig reads hub.yaml from dir.
@@ -182,6 +186,7 @@ func (s *Server) Handler() http.Handler {
 	web.HandleFunc("POST /api/console/resume-all", s.consoleStopAll)
 	web.HandleFunc("POST /api/console/hunts", s.consoleHunts)
 	web.HandleFunc("GET /api/console/reports", s.consoleReport)
+	web.HandleFunc("GET /api/console/tokens", s.consoleTokens)
 	web.HandleFunc("GET /api/console/export", s.consoleExport)
 	web.HandleFunc("GET /api/console/otel", s.consoleOTel)
 	web.HandleFunc("GET /api/console/profiles", s.consoleProfiles)
@@ -230,6 +235,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /device/v1/settings", s.deviceAuth(s.deviceSettings))
 	mux.Handle("POST /device/v1/signals", s.deviceAuth(s.deviceSignals))
 	mux.Handle("POST /device/v1/usage", s.deviceAuth(s.deviceUsage))
+	mux.Handle("POST /device/v1/tokens", s.deviceAuth(s.deviceTokens))
 	mux.Handle("GET /device/v1/profile", s.deviceAuth(s.deviceProfile))
 	mux.Handle("POST /device/v1/posture", s.deviceAuth(s.devicePosture))
 	mux.Handle("GET /device/v1/catalog", s.deviceAuth(s.deviceCatalog))

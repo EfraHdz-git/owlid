@@ -136,6 +136,20 @@ Security teams and approvers live in Teams or Slack. Two steps: one-way alerts f
 
 **Exit:** a security finding raised on a developer's machine appears in the security team's Teams channel within seconds; an approver opens a medium-risk request from a Slack card and decides it; with step 2, a staff engineer approves a medium-risk action from Teams without opening the console, and a high-risk one still asks for a passkey.
 
+## Phase 9: Token usage and cost (done 2026-12-06; see ARCHITECTURE 10.2)
+Answer "how many tokens, and what do they cost, across every machine Owlid watches".
+
+- [x] Device collector: Claude Code transcripts (subagents included) and Codex session files, read incrementally, each call counted once by its provider id; `owlid tokens` on the machine.
+- [x] Hub: daily sums per device, agent, model, repository and price tier; priced at query time from a dated list-price table with admin overrides (`prices` in hub.yaml); unpriced models named, never hidden.
+- [x] Console Token usage page and the assistants' `token_usage` tool; admins and staff see the team, others their own devices.
+- [x] Accuracy check on real data: exact match with an independent count on 462 MB of transcripts, and with Claude Code's own reported cost on a live request.
+- Next: budgets per person or team (alert at 80 percent, optional pause with the kill switch); Cursor and Antigravity through vendor team usage APIs; reconciling with provider usage and billing APIs.
+
+**Exit (met):** an admin asks Claude "how much did the team spend on agents this week, by model" and gets the same figures as the console, which match the agents' own records.
+
+## Phase 10: Context backup and restore
+Developers lose memory files and conversations (a deleted folder, a reinstall, a new laptop) and their agents forget everything. Owlid keeps versioned copies and restores them, proven by resuming a restored conversation in the agent itself.
+
 ## Next: first public release
 - [x] Merge `rewrite/go` into `main`; tag v1.0.0 (2026-12-05; v1.0.1 the same day, installers verified on Linux and Windows).
 - Release pipeline: goreleaser binaries for macOS, Linux and Windows, cosign signatures, SBOM (in place); [x] one-line installers that verify checksums and the cosign signature (2026-12-05); Homebrew and Scoop later.

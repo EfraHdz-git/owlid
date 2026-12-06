@@ -66,7 +66,16 @@ func (s *Server) mcpHandler() http.Handler {
 	type historyIn struct {
 		Limit int `json:"limit,omitempty" jsonschema:"how many recent decisions (default 10)"`
 	}
+	type tokensIn struct {
+		Days int    `json:"days,omitempty" jsonschema:"how many days back, today included (default 7)"`
+		By   string `json:"by,omitempty" jsonschema:"group by person, device, agent, model, project or day (default person)"`
+	}
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true}
+	mcp.AddTool(srv, &mcp.Tool{Name: "token_usage", Description: "How many tokens the team's AI coding agents used and what they cost at list API " +
+		"prices, grouped by person, device, agent, model, project or day. Admins and staff see the whole team; others their own devices.", Annotations: readOnly},
+		func(ctx context.Context, req *mcp.CallToolRequest, in tokensIn) (*mcp.CallToolResult, any, error) {
+			return s.mcpRun(ctx, req, func(u *User) (string, error) { return s.mcpTokens(ctx, u, in.Days, in.By) })
+		})
 	mcp.AddTool(srv, &mcp.Tool{Name: "inbox", Description: "List the approval requests waiting for this user's decision (shows an approval card where supported).",
 		Annotations: readOnly, Meta: cardMeta()},
 		func(ctx context.Context, req *mcp.CallToolRequest, in inboxIn) (*mcp.CallToolResult, any, error) {

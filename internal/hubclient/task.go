@@ -11,6 +11,7 @@ import (
 	"github.com/EfraHdz-git/owlid/internal/posture"
 	"github.com/EfraHdz-git/owlid/internal/stats"
 	"github.com/EfraHdz-git/owlid/internal/task"
+	"github.com/EfraHdz-git/owlid/internal/tokens"
 )
 
 // DeviceSettings are the company settings a device needs to know.
@@ -68,6 +69,19 @@ func (c *Client) ReportsOn(ctx context.Context) bool { return c.Settings(ctx).Re
 // ReportUsage sends daily counts per repository (numbers only).
 func (c *Client) ReportUsage(ctx context.Context, days []stats.RepoDay) error {
 	return c.call(ctx, c.http, http.MethodPost, "/device/v1/usage", map[string]any{"days": days}, nil)
+}
+
+// ReportTokens sends daily token counts (numbers and names only), in
+// batches the hub accepts.
+func (c *Client) ReportTokens(ctx context.Context, rows []tokens.Row) error {
+	for len(rows) > 0 {
+		n := min(len(rows), 200)
+		if err := c.call(ctx, c.http, http.MethodPost, "/device/v1/tokens", map[string]any{"days": rows[:n]}, nil); err != nil {
+			return err
+		}
+		rows = rows[n:]
+	}
+	return nil
 }
 
 // ReportPosture sends this machine's supervision posture (no content).

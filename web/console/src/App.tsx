@@ -12,6 +12,7 @@ import { DocsPage } from "./pages/Docs";
 import { KnowledgePage } from "./pages/Knowledge";
 import { SecurityPage } from "./pages/Security";
 import { ReportsPage } from "./pages/Reports";
+import { UsagePage } from "./pages/Usage";
 
 // Pages, grouped in the side navigation like a cloud console.
 const pages = [
@@ -19,6 +20,7 @@ const pages = [
   { id: "requests", label: "Requests", group: "Operate", el: () => <RequestsPage /> },
   { id: "security", label: "Security", group: "Operate", el: () => <SecurityPage /> },
   { id: "reports", label: "Reports", group: "Operate", el: () => <ReportsPage /> },
+  { id: "usage", label: "Token usage", group: "Operate", el: () => <UsagePage /> },
   { id: "team", label: "Team", group: "People and devices", el: () => <TeamPage /> },
   { id: "devices", label: "Devices", group: "People and devices", el: () => <DevicesPage /> },
   { id: "tools", label: "Tools", group: "Tools and knowledge", el: () => <ToolsPage /> },

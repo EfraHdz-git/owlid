@@ -27,12 +27,14 @@ import (
 	"github.com/EfraHdz-git/owlid/internal/monitor"
 	"github.com/EfraHdz-git/owlid/internal/policy"
 	"github.com/EfraHdz-git/owlid/internal/presence"
+	"github.com/EfraHdz-git/owlid/internal/tokens"
 	"github.com/EfraHdz-git/owlid/internal/version"
 )
 
 // Daemon decides tool calls and records every decision.
 type Daemon struct {
 	audit    *audit.Store
+	tokens   *tokens.Store
 	policies *policyCache
 	log      *slog.Logger
 	now      func() time.Time
