@@ -115,6 +115,7 @@ Codex and Antigravity ask you to trust a new hook once (`/hooks` inside each age
 | `owlid audit verify\|tail` / `owlid replay` | Audit integrity and policy evaluation |
 | `owlid login <hub>` / `owlid logout` | Link this machine to a hub (routed approvals, passkeys) |
 | `owlid tokens [--days 7] [--by model]` | Tokens your agents used on this machine and their list-price cost (Claude Code, Codex) |
+| `owlid backup list` / `owlid backup restore <id>` | Copies of your agents' conversations, memory and rules (taken every 5 minutes); restore a lost conversation and resume it |
 | `owlid admin sign roster` | Admins: review the team roster changes on your own machine and sign them with your passkey (Windows) |
 | `owlid hub serve` / `owlid hub user add` / `owlid hub backup` | Run and administer a hub (people, devices, backups) |
 

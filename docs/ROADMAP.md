@@ -147,8 +147,14 @@ Answer "how many tokens, and what do they cost, across every machine Owlid watch
 
 **Exit (met):** an admin asks Claude "how much did the team spend on agents this week, by model" and gets the same figures as the console, which match the agents' own records.
 
-## Phase 10: Context backup and restore
+## Phase 10: Context backup and restore (done 2026-12-06; see ARCHITECTURE 10.3)
 Developers lose memory files and conversations (a deleted folder, a reinstall, a new laptop) and their agents forget everything. Owlid keeps versioned copies and restores them, proven by resuming a restored conversation in the agent itself.
+
+- [x] Backup engine: Claude Code and Codex conversations (incremental, complete lines only), memory, rules, skills and commands for Claude Code, Codex and Antigravity; content-addressed, compressed, never settings or credentials.
+- [x] Restore checked against the backup-time SHA-256; never overwrites a different file without `--force` (and backs it up first); `--at` for an earlier copy, `--to` for another folder; another machine's paths mapped to this home.
+- [x] `owlid backup [status|now|list|show|restore|verify|prune]`; the daemon backs up every 5 minutes and prunes daily (`backup` in config.yaml: `enabled`, `dir`, `keep_days`).
+- [x] Proof: `scripts/restore-proof.sh` deletes real Claude Code and Codex sessions, restores them with Owlid and resumes them; both remember what they were told.
+- Next: Cursor and Antigravity conversations (their own databases); an optional off-machine copy (to the hub or a company bucket, encrypted on the device); restore on a new machine where the project lives at another path.
 
 ## Next: first public release
 - [x] Merge `rewrite/go` into `main`; tag v1.0.0 (2026-12-05; v1.0.1 the same day, installers verified on Linux and Windows).

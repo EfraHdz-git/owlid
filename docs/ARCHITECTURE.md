@@ -475,11 +475,31 @@ The agents already record what each model call used; the daemon reads it from th
 - Who sees what: admins and staff see the team (by person, device, agent, model, repository or day); everyone else their own devices. Surfaces: the console's Token usage page, the assistants' `token_usage` tool, and `owlid tokens` on a machine (works without a hub).
 - Verified (2026-12-06): on a frozen copy of 462 MB of real transcripts, Owlid's totals matched an independent script exactly for every model (calls, tokens and cost to the cent; Codex included). A live Claude Code request priced by Owlid matched Claude Code's own reported cost exactly. Known gap: Claude Code makes a small background call per session (about $0.001, naming the session) that its transcript does not record.
 
+### 10.3 Context backup and restore (phase 10, implemented 2026-12-06)
+
+Agents forget everything when their files are lost: a deleted folder, a reinstall, a new laptop. The daemon keeps versioned copies of what they remember, on the machine, and `owlid backup restore` puts a conversation back so the agent can resume it.
+
+| Agent | Conversations (resumable) | Memory and rules |
+|---|---|---|
+| Claude Code | `~/.claude/projects/<project>/<session>.jsonl` and the session's folder (subagents) | `projects/*/memory/**`, `~/.claude/CLAUDE.md`, skills, agents, commands |
+| Codex | `~/.codex/sessions/**/rollout-*.jsonl` | `AGENTS.md`, `instructions.md`, skills |
+| Antigravity | Not yet | `~/.gemini/GEMINI.md`, `antigravity-cli/brain/**` |
+
+Settings and credential files are never copied.
+
+- **Storage.** Copies go to `<state dir>/backups` (`backup.dir` in config.yaml moves it, for example to a synced folder). Content is stored once, by SHA-256, gzip-compressed; an object is written to a temporary file and renamed, so a crash leaves either nothing or a whole object. `index.db` records each file's versions as ordered lists of pieces.
+- **Incremental.** Conversation logs are append-only, so a pass copies only what was added: complete lines only (the agent may be mid-line), with the SHA-256 state carried over from the previous version, and the previous tail compared first; a file that was rewritten instead is copied whole. Other files are copied when their content changes. Passes run every 5 minutes in the daemon; an unchanged file costs one stat.
+- **Restore.** `owlid backup restore <conversation id | file> [--at TIME] [--to DIR] [--force]` writes to a temporary file, renames it into place and reads it back against the SHA-256 recorded at backup time before it reports success. Every piece is also checked against its own hash when read. It does not replace a different file unless `--force`, and then backs that file up first. On another machine or account, paths are mapped from the agent folder (`.claude`, `.codex`) to the current home. It prints the command to resume the conversation.
+- **Keeping.** The newest copy of every file is kept, including files deleted from disk, because those are what a restore needs. Older copies are kept `backup.keep_days` (90); a conversation keeps one copy per day. Objects no version uses are removed (never one younger than an hour, which a running pass may be about to use). `owlid backup verify` reads every copy back.
+- **Protection.** The default folder is under `~/.owlid`, which agents cannot change without a human (`owlid.tamper`); deleting files anywhere already escalates (`fs.delete`).
+- **Verified (2026-12-06), end to end with real agents.** `scripts/restore-proof.sh` runs the sequence: start a Claude Code session and a Codex session that are each told two facts, back them up, delete the session files, confirm the agent can no longer resume them, restore them with `owlid backup restore`, resume them, and check that both facts come back. Claude Code and Codex both passed. The first pass over this machine's 466 MB of transcripts (611 files, one of them with a single line over 8 MB) took 20 seconds and stored about 195 MB; later passes copy only what was added.
+- **Limits.** Claude Code finds a conversation by the folder it was started in, so on a new machine the project must be at the same path. Cursor and Antigravity conversations live in their own databases and are not restorable yet.
+
 ## 11. Data classes and transport
 
 | Class | Content | Leaves the machine |
 |---|---|---|
-| A | Transcripts, prompts, full tool inputs, file contents | Never, with one opt-in exception: the developer's latest request (redacted, 300 characters) with an escalation, when the company turns on task context (section 5.2.1) |
+| A | Transcripts, prompts, full tool inputs, file contents (and their backups, section 10.3) | Never, with one opt-in exception: the developer's latest request (redacted, 300 characters) with an escalation, when the company turns on task context (section 5.2.1) |
 | B | The escalated action: command, paths, diff excerpt, rule, explanation, with secrets redacted | Only when escalated remotely |
 | C | Decision metadata (section 6 audit fields, no content) | If org/user enables `telemetry: metadata` |
 | D | Aggregates (autonomy rate, counts, token counts) | If reporting is enabled (implemented: daily counts per repository and daily token counts per agent, model and repository; company switch on the Reports page, on by default) |
