@@ -93,8 +93,9 @@ func (d *Daemon) escalateRemote(ctx context.Context, tc *event.ToolCall, h polic
 	defer cancel()
 	var back atomic.Bool
 	if d.currentMode() == config.ModeAuto {
+		every := backCheckEvery // read here: the goroutine may outlive this call
 		go func() {
-			ticker := time.NewTicker(backCheckEvery)
+			ticker := time.NewTicker(every)
 			defer ticker.Stop()
 			for {
 				select {
