@@ -41,6 +41,10 @@ Cursor offers team-level hooks, but we could not verify from its documentation h
 
 `owlid init antigravity` installs the hooks for the user; no managed mechanism is documented that we know of.
 
+## GitHub Copilot
+
+`owlid init copilot` writes `~/.copilot/hooks/owlid.json`, which Copilot CLI, VS Code agent mode and the Copilot app all read. A repository can switch user hooks off with `disableAllHooks` in `.github/copilot/settings.json`, so for enforcement use Copilot's policy hooks instead: `owlid init copilot --managed` prints the file for `C:\ProgramData\GitHub\Copilot\policy.d\` (Windows) or `/etc/github-copilot/policy.d/` (macOS and Linux, owned by root). Policy hooks load first and keep running when a repository disables hooks. With enterprise-managed settings, `allowManagedHooksOnly` limits hooks to managed ones. The cloud coding agent runs on GitHub's runners, outside Owlid.
+
 ## On the hub
 
 - **Roles set the floor.** A linked machine never runs a profile more permissive than its owner's role in the admin-signed roster (`owlid profile use admin` is refused for a junior), and the hub refuses self-approvals the role's profile routes elsewhere.

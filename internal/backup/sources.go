@@ -94,6 +94,37 @@ func Sources(home string) []Source {
 		out = append(out, Source{Path: p, Agent: "codex", Kind: KindRules})
 	})
 
+	// GitHub Copilot (CLI and VS Code's Copilot harness): one folder per
+	// session under session-state, its log in events.jsonl.
+	copilot := os.Getenv("COPILOT_HOME")
+	if copilot == "" {
+		copilot = filepath.Join(home, ".copilot")
+	}
+	states := filepath.Join(copilot, "session-state")
+	walk(states, func(p string, _ fs.DirEntry) {
+		rel, err := filepath.Rel(states, p)
+		if err != nil {
+			return
+		}
+		parts := strings.Split(filepath.ToSlash(rel), "/")
+		if len(parts) < 2 || strings.HasPrefix(parts[0], ".") {
+			return
+		}
+		src := Source{Path: p, Agent: "copilot", Kind: KindPart, Session: parts[0], Log: strings.HasSuffix(p, ".jsonl")}
+		if len(parts) == 2 && parts[1] == "events.jsonl" {
+			src.Kind = KindConversation
+		}
+		out = append(out, src)
+	})
+	if fileExists(filepath.Join(copilot, "copilot-instructions.md")) {
+		out = append(out, Source{Path: filepath.Join(copilot, "copilot-instructions.md"), Agent: "copilot", Kind: KindRules})
+	}
+	for _, dir := range []string{"instructions", "skills", "agents"} {
+		walk(filepath.Join(copilot, dir), func(p string, _ fs.DirEntry) {
+			out = append(out, Source{Path: p, Agent: "copilot", Kind: KindRules})
+		})
+	}
+
 	gemini := filepath.Join(home, ".gemini")
 	if fileExists(filepath.Join(gemini, "GEMINI.md")) {
 		out = append(out, Source{Path: filepath.Join(gemini, "GEMINI.md"), Agent: "antigravity", Kind: KindRules})

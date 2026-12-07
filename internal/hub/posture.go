@@ -60,7 +60,7 @@ func (s *Server) raiseOnce(ctx context.Context, key string, f StoredFinding) (St
 	return f, err == nil && ok
 }
 
-var agentLabel = map[string]string{"claude-code": "Claude Code", "codex": "Codex", "cursor": "Cursor", "antigravity": "Antigravity"}
+var agentLabel = map[string]string{"claude-code": "Claude Code", "codex": "Codex", "cursor": "Cursor", "antigravity": "Antigravity", "copilot": "GitHub Copilot"}
 
 // devicePosture is POST /device/v1/posture.
 func (s *Server) devicePosture(w http.ResponseWriter, r *http.Request) {

@@ -22,6 +22,7 @@ const (
 	AgentGeminiCLI   Agent = "gemini-cli"
 	AgentCursor      Agent = "cursor"
 	AgentAntigravity Agent = "antigravity"
+	AgentCopilot     Agent = "copilot"
 	AgentShim        Agent = "shim"
 	// AgentMCP is an MCP client of the gateway that did not say which agent it is.
 	AgentMCP Agent = "mcp"
@@ -29,7 +30,7 @@ const (
 
 // Valid reports whether a is a known agent.
 func (a Agent) Valid() bool {
-	return oneOf(a, AgentClaudeCode, AgentCodex, AgentGeminiCLI, AgentCursor, AgentAntigravity, AgentShim, AgentMCP)
+	return oneOf(a, AgentClaudeCode, AgentCodex, AgentGeminiCLI, AgentCursor, AgentAntigravity, AgentCopilot, AgentShim, AgentMCP)
 }
 
 // NativePrompt reports whether the agent can ask its user to confirm this

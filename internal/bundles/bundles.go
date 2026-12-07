@@ -53,10 +53,15 @@ func Targets(home string) []Target {
 	if codex == "" {
 		codex = filepath.Join(home, ".codex")
 	}
+	copilot := os.Getenv("COPILOT_HOME")
+	if copilot == "" {
+		copilot = filepath.Join(home, ".copilot")
+	}
 	all := []Target{
 		{"claude-code", filepath.Join(home, ".claude", "CLAUDE.md"), filepath.Join(home, ".claude", "skills")},
 		{"codex", filepath.Join(codex, "AGENTS.md"), filepath.Join(codex, "skills")},
 		{"antigravity", filepath.Join(home, ".gemini", "GEMINI.md"), ""},
+		{"copilot", filepath.Join(copilot, "copilot-instructions.md"), filepath.Join(copilot, "skills")},
 	}
 	var out []Target
 	for _, t := range all {

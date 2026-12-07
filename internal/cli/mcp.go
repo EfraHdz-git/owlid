@@ -21,6 +21,7 @@ import (
 	"github.com/EfraHdz-git/owlid/internal/gateway"
 	"github.com/EfraHdz-git/owlid/internal/ipc"
 	"github.com/EfraHdz-git/owlid/internal/monitor"
+	"github.com/EfraHdz-git/owlid/internal/posture"
 )
 
 const mcpUsage = `usage:
@@ -28,8 +29,8 @@ const mcpUsage = `usage:
   owlid mcp check                                   start every configured server and list its tools
   owlid mcp review                                  show tools held for review (changed or suspicious)
   owlid mcp trust <server> [tool ...]               accept the reviewed definitions
-  owlid mcp install <claude-code|codex|cursor|antigravity> [--dry-run]
-  owlid mcp uninstall <claude-code|codex|cursor|antigravity> [--dry-run]
+  owlid mcp install <claude-code|codex|cursor|antigravity|copilot> [--dry-run]
+  owlid mcp uninstall <claude-code|codex|cursor|antigravity|copilot> [--dry-run]
 
 Servers are configured in ~/.owlid/mcp.yaml:
   servers:
@@ -200,11 +201,14 @@ func mcpInstall(install bool, args []string, stdout, stderr io.Writer) int {
 			return run("codex", "mcp", "remove", gateway.ServerName)
 		}
 		return run("codex", append([]string{"mcp", "add", gateway.ServerName, "--", *exePath}, gwArgs...)...)
-	case string(event.AgentCursor), string(event.AgentAntigravity):
+	case string(event.AgentCursor), string(event.AgentAntigravity), string(event.AgentCopilot):
 		home, _ := os.UserHomeDir()
 		file := filepath.Join(home, ".cursor", "mcp.json")
-		if agent == string(event.AgentAntigravity) {
+		switch agent {
+		case string(event.AgentAntigravity):
 			file = filepath.Join(home, ".gemini", "settings.json")
+		case string(event.AgentCopilot): // Copilot CLI and VS Code's Copilot harness share it
+			file = filepath.Join(posture.CopilotHome(home), "mcp-config.json")
 		}
 		o := &installOpts{agent: agent, settings: file, dryRun: *dry}
 		return editJSONFile(o, stdout, stderr, func(root *orderedObject) error {
@@ -213,7 +217,11 @@ func mcpInstall(install bool, args []string, stdout, stderr io.Writer) int {
 				return err
 			}
 			if install {
-				entry, _ := json.Marshal(map[string]any{"command": *exePath, "args": gwArgs})
+				spec := map[string]any{"command": *exePath, "args": gwArgs}
+				if agent == string(event.AgentCopilot) {
+					spec["type"], spec["tools"] = "local", []string{"*"}
+				}
+				entry, _ := json.Marshal(spec)
 				servers.set(gateway.ServerName, entry)
 			} else {
 				servers.remove(gateway.ServerName)

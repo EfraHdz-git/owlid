@@ -15,7 +15,7 @@ import (
 var bundleName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
 
 // bundleAgents are the agents a bundle can be limited to.
-var bundleAgents = []string{"claude-code", "codex", "cursor", "antigravity"}
+var bundleAgents = []string{"claude-code", "codex", "cursor", "antigravity", "copilot"}
 
 const maxBundle = 64 << 10
 

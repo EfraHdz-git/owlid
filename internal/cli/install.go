@@ -18,13 +18,14 @@ import (
 )
 
 const installUsage = `usage:
-  owlid init <claude-code|codex|cursor|antigravity>      [--settings file] [--exe path] [--timeout 600] [--dry-run]
-  owlid init claude-code --managed                       print managed settings that lock Owlid in (for MDM)
-  owlid uninstall <claude-code|codex|cursor|antigravity> [--settings file] [--dry-run]
+  owlid init <claude-code|codex|cursor|antigravity|copilot>      [--settings file] [--exe path] [--timeout 600] [--dry-run]
+  owlid init <claude-code|copilot> --managed                     print machine-wide settings that lock Owlid in (for MDM)
+  owlid uninstall <claude-code|codex|cursor|antigravity|copilot> [--settings file] [--dry-run]
 
 claude-code edits ~/.claude/settings.json; codex edits $CODEX_HOME/hooks.json
 (default ~/.codex/hooks.json). Codex asks you to trust new hooks once: run
-/hooks inside Codex after installing.
+/hooks inside Codex after installing. copilot writes ~/.copilot/hooks/owlid.json
+($COPILOT_HOME/hooks), read by Copilot CLI, VS Code agent mode and the Copilot app.
 `
 
 type installOpts struct {
@@ -69,11 +70,15 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 		return ExitUsage
 	}
 	if o.managed {
-		if o.agent != string(event.AgentClaudeCode) {
-			fmt.Fprintln(stderr, "owlid init: --managed is for claude-code (see docs/deploy/enforce.md for the other agents)")
+		switch o.agent {
+		case string(event.AgentClaudeCode):
+			printManaged(o, runtime.GOOS, stdout)
+		case string(event.AgentCopilot):
+			printCopilotManaged(o, runtime.GOOS, stdout)
+		default:
+			fmt.Fprintln(stderr, "owlid init: --managed is for claude-code and copilot (see docs/deploy/enforce.md for the other agents)")
 			return ExitUsage
 		}
-		printManaged(o, runtime.GOOS, stdout)
 		return ExitOK
 	}
 	if strings.Contains(filepath.ToSlash(o.exe), "/go-build") {
@@ -82,6 +87,8 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	}
 	command := hookCommand(o.agent, o.exe, o.timeout, runtime.GOOS)
 	switch o.agent {
+	case string(event.AgentCopilot):
+		return installCopilot(o, runtime.GOOS, true, stdout, stderr)
 	case string(event.AgentCursor):
 		return installCursor(o, command, true, stdout, stderr)
 	case string(event.AgentAntigravity):
@@ -113,6 +120,8 @@ func runUninstall(args []string, stdout, stderr io.Writer) int {
 		return ExitUsage
 	}
 	switch o.agent {
+	case string(event.AgentCopilot):
+		return installCopilot(o, runtime.GOOS, false, stdout, stderr)
 	case string(event.AgentCursor):
 		return installCursor(o, "", false, stdout, stderr)
 	case string(event.AgentAntigravity):
