@@ -129,3 +129,47 @@ func TestPresenceRecordedAndUnknownMeansDesk(t *testing.T) {
 		t.Fatalf("presence not recorded: %v %+v", err, rows)
 	}
 }
+
+// A request that finds the user idle for a minute (not yet away) goes to
+// the phone first: a terminal prompt nobody watches would block the agent
+// with nothing able to answer it remotely.
+func TestInactiveUserGetsPhoneBeforeAway(t *testing.T) {
+	d, clock, n := awayReady(t, 20*time.Millisecond)
+	cwd := t.TempDir()
+
+	clock.set(2 * time.Minute) // past prompt_idle, short of away_after
+	dec := d.Decide(context.Background(), shell(cwd, "git push --force"))
+	if dec.Outcome != event.OutcomePark || n.count() != 1 {
+		t.Fatalf("inactive: %+v, notified %d", dec, n.count())
+	}
+	if s := d.status(); s.Presence != event.PresencePresent {
+		t.Fatalf("presence should still read present: %+v", s)
+	}
+
+	d.SetPromptIdle(5 * time.Minute) // prompt_idle = away_after: the old behavior
+	if dec := d.Decide(context.Background(), shell(cwd, "git push --force")); dec.Outcome != event.OutcomeAsk || n.count() != 1 {
+		t.Fatalf("old behavior: %+v, notified %d", dec, n.count())
+	}
+}
+
+func TestInactiveUserReturningGetsTerminalPrompt(t *testing.T) {
+	old := backCheckEvery
+	backCheckEvery = 10 * time.Millisecond
+	t.Cleanup(func() { backCheckEvery = old })
+
+	d, clock, n := awayReady(t, 10*time.Second)
+	clock.set(3 * time.Minute)
+	go func() {
+		for n.count() == 0 {
+			time.Sleep(5 * time.Millisecond)
+		}
+		clock.set(time.Second)
+	}()
+	dec := d.Decide(context.Background(), shell(t.TempDir(), "git push --force"))
+	if dec.Outcome != event.OutcomeAsk || !strings.HasPrefix(dec.Reason, "Welcome back.") {
+		t.Fatalf("got %+v", dec)
+	}
+	if open := d.approvals.Open(); len(open) != 0 {
+		t.Fatalf("phone request not withdrawn: %+v", open)
+	}
+}
