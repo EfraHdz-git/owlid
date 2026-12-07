@@ -30,6 +30,12 @@ type Config struct {
 	// AwayAfter is the idle time (Go duration) after which auto mode treats
 	// the developer as away. Empty means DefaultAwayAfter.
 	AwayAfter string `yaml:"away_after,omitempty"`
+	// PromptIdle (Go duration): in auto mode an escalation uses the agent's
+	// own prompt only if the keyboard or mouse was used within this long;
+	// otherwise it goes to the phone first and moves back to the terminal
+	// when the user returns. Empty means DefaultPromptIdle; set it equal to
+	// away_after for the old behavior.
+	PromptIdle string `yaml:"prompt_idle,omitempty"`
 	// UIPort is the loopback port of the local web UI (default 7781; -1 disables it).
 	UIPort   int       `yaml:"ui_port,omitempty"`
 	Ntfy     *Ntfy     `yaml:"ntfy,omitempty"`
@@ -114,6 +120,18 @@ func (c *Config) Away() time.Duration {
 	return DefaultAwayAfter
 }
 
+// DefaultPromptIdle is how recently the user must have been active for an
+// escalation to use the agent's own prompt in auto mode.
+const DefaultPromptIdle = time.Minute
+
+// Prompt returns the parsed prompt_idle threshold.
+func (c *Config) Prompt() time.Duration {
+	if d, err := time.ParseDuration(c.PromptIdle); err == nil && d > 0 {
+		return d
+	}
+	return DefaultPromptIdle
+}
+
 // Hold returns the parsed hold timeout.
 func (c *Config) Hold() time.Duration {
 	if d, err := time.ParseDuration(c.HoldTimeout); err == nil && d > 0 {
@@ -140,6 +158,11 @@ func Load(dir string) (*Config, error) {
 	if c.AwayAfter != "" {
 		if _, err := time.ParseDuration(c.AwayAfter); err != nil {
 			return nil, fmt.Errorf("%s: away_after: %w", configPath(dir), err)
+		}
+	}
+	if c.PromptIdle != "" {
+		if _, err := time.ParseDuration(c.PromptIdle); err != nil {
+			return nil, fmt.Errorf("%s: prompt_idle: %w", configPath(dir), err)
 		}
 	}
 	if c.HoldTimeout != "" {

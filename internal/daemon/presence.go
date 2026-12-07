@@ -25,24 +25,48 @@ func (d *Daemon) SetPresence(p presence.Detector, awayAfter time.Duration) {
 	}
 }
 
+// SetPromptIdle sets how recently the user must have touched the keyboard
+// or mouse for an escalation to use the agent's own prompt in auto mode.
+func (d *Daemon) SetPromptIdle(idle time.Duration) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if idle > 0 {
+		d.promptIdle = idle
+	}
+}
+
 type effectiveMode struct {
 	mode     config.Mode // desk or away: what the pipeline acts on
 	presence event.Presence
 	idle     time.Duration
 	known    bool // idle time could be read
+	auto     bool // the setting is auto (presence decides)
+	// active: the user touched the machine within prompt_idle, so they will
+	// see a prompt in their terminal. In auto mode an escalation that finds
+	// the user inactive goes to their phone first, even before away_after:
+	// a terminal prompt nobody is watching blocks the agent until someone
+	// is back at the keyboard, and nothing can answer it remotely.
+	active bool
+}
+
+// remoteFirst reports whether an escalation should go to the user's phone
+// before the desk: away mode, or auto mode with nobody at the keyboard.
+func (e effectiveMode) remoteFirst() bool {
+	return e.mode == config.ModeAway || (e.auto && e.known && !e.active)
 }
 
 // effective resolves auto mode from idle time. Manual desk/away overrides
 // presence; unknown presence counts as desk (the agent's own prompt).
 func (d *Daemon) effective() effectiveMode {
 	d.mu.Lock()
-	setting, det, awayAfter := d.mode, d.presence, d.awayAfter
+	setting, det, awayAfter, promptIdle := d.mode, d.presence, d.awayAfter, d.promptIdle
 	d.mu.Unlock()
 
-	e := effectiveMode{mode: config.ModeDesk, presence: event.PresenceUnknown}
+	e := effectiveMode{mode: config.ModeDesk, presence: event.PresenceUnknown, auto: setting == config.ModeAuto}
 	if det != nil {
 		if idle, err := det.Idle(); err == nil {
 			e.idle, e.known = idle, true
+			e.active = idle < min(promptIdle, awayAfter)
 			e.presence = event.PresencePresent
 			if idle >= awayAfter {
 				e.presence = event.PresenceAway
@@ -61,7 +85,7 @@ func (d *Daemon) effective() effectiveMode {
 }
 
 // escalateRemote sends the request to a remote human and waits. If the
-// user comes back to the machine (auto mode) before anyone answers, the
+// user touches the machine again (auto mode) before anyone answers, the
 // remote request is withdrawn and back is true: the decision moves to the
 // desk instead of making the user answer on their phone while sitting here.
 func (d *Daemon) escalateRemote(ctx context.Context, tc *event.ToolCall, h policy.Hit) (approval.Request, approval.Outcome, bool, error) {
@@ -69,15 +93,16 @@ func (d *Daemon) escalateRemote(ctx context.Context, tc *event.ToolCall, h polic
 	defer cancel()
 	var back atomic.Bool
 	if d.currentMode() == config.ModeAuto {
+		every := backCheckEvery // read here: the goroutine may outlive this call
 		go func() {
-			ticker := time.NewTicker(backCheckEvery)
+			ticker := time.NewTicker(every)
 			defer ticker.Stop()
 			for {
 				select {
 				case <-waitCtx.Done():
 					return
 				case <-ticker.C:
-					if d.effective().mode == config.ModeDesk {
+					if d.effective().active {
 						back.Store(true)
 						cancel()
 						return

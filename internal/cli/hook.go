@@ -254,6 +254,7 @@ func enableNotifier(ctx context.Context, d *daemon.Daemon, dir string, store *au
 		return
 	}
 	d.SetPresence(presence.System(), cfg.Away())
+	d.SetPromptIdle(cfg.Prompt())
 	channels := buildChannels(cfg, d.Machine())
 	if h, ok := hubChannel(ctx, d, dir, store, log); ok {
 		channels = append(channels, h)

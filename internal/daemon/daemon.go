@@ -52,8 +52,9 @@ type Daemon struct {
 	mode         config.Mode // auto, or a manual desk/away override
 
 	// Presence: idle time from the OS; nil means unknown (treated as desk).
-	presence  presence.Detector
-	awayAfter time.Duration
+	presence   presence.Detector
+	awayAfter  time.Duration
+	promptIdle time.Duration
 
 	uiURL string // the local web UI, with its session token (see api.go)
 
@@ -98,19 +99,20 @@ func New(store *audit.Store, log *slog.Logger) *Daemon {
 		name = u.Username
 	}
 	return &Daemon{
-		audit:     store,
-		policies:  &policyCache{entries: map[string]*cached{}, log: log},
-		log:       log,
-		now:       time.Now,
-		machine:   host,
-		user:      name,
-		hold:      config.DefaultHold,
-		mode:      config.ModeAuto,
-		awayAfter: config.DefaultAwayAfter,
-		approvals: approval.NewManager(nil),
-		attention: attention.New(),
-		monitor:   monitor.New(),
-		contain:   newContainment(),
+		audit:      store,
+		policies:   &policyCache{entries: map[string]*cached{}, log: log},
+		log:        log,
+		now:        time.Now,
+		machine:    host,
+		user:       name,
+		hold:       config.DefaultHold,
+		mode:       config.ModeAuto,
+		awayAfter:  config.DefaultAwayAfter,
+		promptIdle: config.DefaultPromptIdle,
+		approvals:  approval.NewManager(nil),
+		attention:  attention.New(),
+		monitor:    monitor.New(),
+		contain:    newContainment(),
 	}
 }
 
@@ -306,7 +308,7 @@ func (d *Daemon) decide(ctx context.Context, tc *event.ToolCall) event.Decision 
 		}
 		return needsApprover(dec, v.Hit)
 	}
-	if !d.remote || d.effective().mode != config.ModeAway {
+	if !d.remote || !d.effective().remoteFirst() {
 		return d.atDesk(dec, tc, v.Hit)
 	}
 
@@ -322,7 +324,7 @@ func (d *Daemon) decide(ctx context.Context, tc *event.ToolCall) event.Decision 
 		return dec
 	case out.Parked:
 		dec.Outcome = event.OutcomePark
-		dec.Reason = fmt.Sprintf("Owlid parked this as request %s: %s. The user is away and has been notified. "+
+		dec.Reason = fmt.Sprintf("Owlid parked this as request %s: %s. The user is not at the keyboard and has been notified. "+
 			"Do not retry now; end your turn. Once they approve, the same action will be allowed once.", req.ID, message(v.Hit))
 	case out.Approved:
 		dec = approved(dec, out.Resolution)
