@@ -18,6 +18,7 @@ import (
 	"github.com/EfraHdz-git/owlid/internal/adapter/antigravity"
 	"github.com/EfraHdz-git/owlid/internal/adapter/claudecode"
 	"github.com/EfraHdz-git/owlid/internal/adapter/codex"
+	"github.com/EfraHdz-git/owlid/internal/adapter/copilot"
 	"github.com/EfraHdz-git/owlid/internal/adapter/cursor"
 	"github.com/EfraHdz-git/owlid/internal/approval"
 	"github.com/EfraHdz-git/owlid/internal/audit"
@@ -57,6 +58,7 @@ var hookAdapters = map[string]hookAdapter{
 	string(event.AgentCodex):       {codex.Parse, ignoreCall(codex.Render), codex.ErrNotGated},
 	string(event.AgentCursor):      {cursor.Parse, cursor.Render, cursor.ErrNotGated},
 	string(event.AgentAntigravity): {antigravity.Parse, antigravity.Render, antigravity.ErrNotGated},
+	string(event.AgentCopilot):     {copilot.Parse, copilot.Render, copilot.ErrNotGated},
 }
 
 // runHook is invoked by the agent for every tool call. It must never break
@@ -72,7 +74,7 @@ func runHook(args []string, stdout, stderr io.Writer) int {
 		a, ok = hookAdapters[args[0]]
 	}
 	if !ok || fs.Parse(args[1:]) != nil || fs.NArg() != 0 {
-		fmt.Fprintln(stderr, "usage: owlid hook <claude-code|codex|cursor|antigravity> [--timeout seconds]")
+		fmt.Fprintln(stderr, "usage: owlid hook <claude-code|codex|cursor|antigravity|copilot> [--timeout seconds]")
 		return ExitUsage
 	}
 	tc, err := a.parse(skipBOM(stdin), time.Now())

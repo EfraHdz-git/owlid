@@ -137,4 +137,5 @@ func editJSONFile(o *installOpts, stdout, stderr io.Writer, edit func(*orderedOb
 // Antigravity (not documented; the bare-path form works in every shell).
 var shellFormsForPowerShell = map[string]bool{
 	string(event.AgentCodex): true, string(event.AgentCursor): true, string(event.AgentAntigravity): true,
+	string(event.AgentCopilot): true, // the "powershell" command runs in PowerShell (documented)
 }

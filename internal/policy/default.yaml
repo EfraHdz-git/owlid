@@ -82,7 +82,10 @@ rules:
              "**/.claude/settings.json", "**/.claude/settings.local.json", "~/.codex/config.toml", "~/.codex/hooks.json",
              "**/.codex/hooks.json", "**/.codex/config.toml", "~/.gemini/settings.json",
              "~/.cursor/hooks.json", "**/.cursor/hooks.json", "~/.gemini/config/hooks.json", "**/.agents/hooks.json",
-             "~/.claude.json", "**/.mcp.json", "~/.cursor/mcp.json", "**/.cursor/mcp.json"]
+             "~/.claude.json", "**/.mcp.json", "~/.cursor/mcp.json", "**/.cursor/mcp.json",
+             "~/.copilot/hooks/**", "~/.copilot/settings.json", "~/.copilot/mcp-config.json",
+             "**/.github/copilot/settings.json", "**/.github/copilot/settings.local.json",
+             "**/.github/hooks/*.json", "**/.github/mcp.json"]
 
   - id: owlid.credentials
     tier: critical

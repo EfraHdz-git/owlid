@@ -13,12 +13,16 @@ import (
 // exists to its hook file. Claude Code is always checked separately.
 func installedAgentHooks(home string) map[string]string {
 	out := map[string]string{}
-	for _, a := range []event.Agent{event.AgentCodex, event.AgentCursor, event.AgentAntigravity} {
+	for _, a := range []event.Agent{event.AgentCodex, event.AgentCursor, event.AgentAntigravity, event.AgentCopilot} {
 		f, ok := agentSettings(string(a), home)
 		if !ok {
 			continue
 		}
-		if _, err := os.Stat(filepath.Dir(f)); err == nil {
+		dir := filepath.Dir(f)
+		if a == event.AgentCopilot {
+			dir = posture.CopilotHome(home) // the hooks folder may not exist yet
+		}
+		if _, err := os.Stat(dir); err == nil {
 			out[string(a)] = f
 		}
 	}

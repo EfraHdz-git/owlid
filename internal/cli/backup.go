@@ -306,8 +306,11 @@ func (b backupCmd) restore(args []string) int {
 
 func resumeCommand(e backup.Entry) string {
 	cmd := "claude --resume " + e.Session
-	if e.Agent == "codex" {
+	switch e.Agent {
+	case "codex":
 		cmd = "codex resume " + e.Session
+	case "copilot": // Copilot CLI; VS Code lists restored sessions in its chat history
+		cmd = "copilot --resume " + e.Session
 	}
 	if e.Project != "" {
 		return "cd \"" + e.Project + "\"\n  " + cmd

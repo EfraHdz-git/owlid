@@ -36,8 +36,25 @@ func SettingsFile(agent, home string) (string, bool) {
 		return filepath.Join(home, ".cursor", "hooks.json"), true
 	case "antigravity":
 		return filepath.Join(home, ".gemini", "config", "hooks.json"), true
+	case "copilot":
+		return filepath.Join(CopilotHome(home), "hooks", "owlid.json"), true
 	}
 	return "", false
+}
+
+// CopilotHome is GitHub Copilot's configuration folder ($COPILOT_HOME, else ~/.copilot).
+func CopilotHome(home string) string {
+	if dir := os.Getenv("COPILOT_HOME"); dir != "" {
+		return dir
+	}
+	return filepath.Join(home, ".copilot")
+}
+
+// CopilotPolicyFile is where a machine-wide Copilot policy hook goes, per OS.
+var CopilotPolicyFile = map[string]string{
+	"darwin":  "/etc/github-copilot/policy.d/owlid.json",
+	"linux":   "/etc/github-copilot/policy.d/owlid.json",
+	"windows": `C:\ProgramData\GitHub\Copilot\policy.d\owlid.json`,
 }
 
 // IsOwlidHook reports whether a hook command runs Owlid for agent.
@@ -138,8 +155,11 @@ func JSONHook(agent, file string) (Level, string) {
 			return Fail, "installed, but " + exe + " does not exist: rerun `owlid init " + agent + "`"
 		}
 		detail := "installed (" + exe + ")"
-		if agent == "antigravity" {
+		switch agent {
+		case "antigravity":
 			detail += "; check it is enabled with /hooks"
+		case "copilot":
+			detail += "; a repository's .github/copilot/settings.json can switch user hooks off with disableAllHooks (the machine-wide policy hook from `owlid init copilot --managed` cannot be)"
 		}
 		return OK, detail
 	}
@@ -152,7 +172,7 @@ func HookCommands(v any) []string {
 	switch t := v.(type) {
 	case map[string]any:
 		for k, x := range t {
-			if s, ok := x.(string); ok && k == "command" {
+			if s, ok := x.(string); ok && (k == "command" || k == "bash" || k == "powershell") {
 				out = append(out, s)
 			} else {
 				out = append(out, HookCommands(x)...)

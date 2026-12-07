@@ -155,6 +155,11 @@ func TestFileCalls(t *testing.T) {
 		{event.KindFileWrite, "/repo/.env.local", Deny, "secrets.files"},
 		{event.KindFileWrite, "/home/dev/.owlid/policy.yaml", Escalate, "owlid.tamper"},
 		{event.KindFileWrite, "/repo/.claude/settings.local.json", Escalate, "owlid.tamper"},
+		{event.KindFileWrite, "/repo/.github/copilot/settings.json", Escalate, "owlid.tamper"}, // disableAllHooks
+		{event.KindFileWrite, "/repo/.github/hooks/ci.json", Escalate, "owlid.tamper"},
+		{event.KindFileWrite, "/home/dev/.copilot/hooks/owlid.json", Escalate, "owlid.tamper"},
+		{event.KindFileWrite, "/home/dev/.copilot/mcp-config.json", Escalate, "owlid.tamper"},
+		{event.KindFileWrite, "/repo/.github/workflows/ci.yml", Allow, "files.write"},
 		{event.KindFileRead, "/home/dev/.claude/settings.json", Allow, "files.read"},
 	}
 	for _, tc := range cases {

@@ -48,6 +48,7 @@ Every decision lands in a tamper-evident audit log (hash chain plus Ed25519 sign
 | Codex CLI | `PreToolUse` | parked: `owlid approve <id>`, the local UI, or your phone | live |
 | Cursor (agent CLI and editor) | shell, MCP, read and tool hooks, fail-closed | parked (Cursor's `--force` mode runs a hook's "ask") | live |
 | Antigravity CLI | `PreToolUse` | parked (skip-permissions mode runs a hook's "ask") | live |
+| GitHub Copilot (CLI, VS Code agent mode) | `preToolUse` | parked ("ask" is denied in autopilot and undocumented in VS Code) | tests |
 | Anything else | `owlid run -- <cmd>` or PATH shims | parked; `--wait` blocks until answered | tests |
 
 - **Policy:** a built-in pack (secrets, destructive commands, force pushes, infrastructure, self-protection), YAML layers per user and per repo, and locked **profiles** (`admin`, `staff`, `senior`, `junior`) that local files can tighten but never loosen.
@@ -88,7 +89,7 @@ Then:
 
 ```sh
 owlid service install        # start the daemon (and the tray icon) now and at every logon
-owlid init claude-code       # also: codex, cursor, antigravity
+owlid init claude-code       # also: codex, cursor, antigravity, copilot
 owlid doctor                 # every installed agent should report ok
 
 owlid policy test "ls; git push --force"     # see how a command would be decided

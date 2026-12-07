@@ -58,11 +58,14 @@ var ManagedMCP = map[string]string{
 // configuration folder exists, hooked when Owlid's hook is in place.
 func Agents(home, goos string) []Agent {
 	var out []Agent
-	for _, name := range []string{"claude-code", "codex", "cursor", "antigravity"} {
+	for _, name := range []string{"claude-code", "codex", "cursor", "antigravity", "copilot"} {
 		file, _ := SettingsFile(name, home)
 		dir := filepath.Dir(file)
-		if name == "antigravity" {
+		switch name {
+		case "antigravity":
 			dir = filepath.Join(home, ".gemini")
+		case "copilot":
+			dir = CopilotHome(home)
 		}
 		a := Agent{Name: name}
 		if _, err := os.Stat(dir); err != nil {
