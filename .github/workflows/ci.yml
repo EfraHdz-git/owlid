@@ -13,7 +13,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macOS runs on pull requests only. Everything reaches main through a
+        # pull request that already ran it on the same code, and GitHub's
+        # macOS queue can hold a job for 15 minutes and cancel it, which
+        # blocked hub deploys (deploy-hub waits for ci on main).
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest","windows-latest","macos-latest"]') || fromJSON('["ubuntu-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
