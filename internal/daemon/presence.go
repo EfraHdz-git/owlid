@@ -84,6 +84,19 @@ func (d *Daemon) effective() effectiveMode {
 	return e
 }
 
+// agentHold is how long an autonomous agent's escalation waits before it is
+// parked. Short: the agent API answers "pending" and the agent polls, so no
+// HTTP request hangs for minutes. Approvers are notified either way.
+var agentHold = 2 * time.Second
+
+// holdFor is how long an escalation waits for a remote answer.
+func (d *Daemon) holdFor(tc *event.ToolCall) time.Duration {
+	if tc.Principal != nil {
+		return min(agentHold, d.hold)
+	}
+	return d.hold
+}
+
 // escalateRemote sends the request to a remote human and waits. If the
 // user touches the machine again (auto mode) before anyone answers, the
 // remote request is withdrawn and back is true: the decision moves to the
@@ -92,7 +105,7 @@ func (d *Daemon) escalateRemote(ctx context.Context, tc *event.ToolCall, h polic
 	waitCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var back atomic.Bool
-	if d.currentMode() == config.ModeAuto {
+	if d.currentMode() == config.ModeAuto && tc.Principal == nil { // nobody returns to an autonomous agent's desk
 		every := backCheckEvery // read here: the goroutine may outlive this call
 		go func() {
 			ticker := time.NewTicker(every)
@@ -111,7 +124,7 @@ func (d *Daemon) escalateRemote(ctx context.Context, tc *event.ToolCall, h polic
 			}
 		}()
 	}
-	req, out, err := d.approvals.Escalate(waitCtx, tc, h, d.hold)
+	req, out, err := d.approvals.Escalate(waitCtx, tc, h, d.holdFor(tc))
 	if err == nil && out.Parked && back.Load() && ctx.Err() == nil {
 		d.approvals.Withdraw(req.ID)
 		return req, out, true, nil

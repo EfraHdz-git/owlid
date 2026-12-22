@@ -1,6 +1,6 @@
 # Owlid v1 Architecture
 
-> Status (2026-12-07): implemented through phase 11: phase 8 step 1 (Teams and Slack alert channels, section 10.1), phase 9 (token usage and cost, 10.2), phase 10 (context backup and restore, 10.3) and phase 11 (GitHub Copilot, section 8). Released: v1.0.1; phases 9 to 11 ship in the next release. See docs/ROADMAP.md; evaluation in eval/README.md; paper draft in docs/paper/owlid.md. Owlid was previously developed as "Orchid" (v0, Python);
+> Status (2026-12-22): implemented through phase 11, plus phase 12 slice 1 (autonomous agents, section 8.1): phase 8 step 1 (Teams and Slack alert channels, section 10.1), phase 9 (token usage and cost, 10.2), phase 10 (context backup and restore, 10.3) and phase 11 (GitHub Copilot, section 8). Released: v1.0.2 (phases 9 to 11); phase 12 ships with the next release. See docs/ROADMAP.md; evaluation in eval/README.md; paper draft in docs/paper/owlid.md. Owlid was previously developed as "Orchid" (v0, Python);
 > that implementation is preserved under the `v0-python` tag. Project home: https://owlid.codetrend.com
 
 ## Architecture at a glance
@@ -356,6 +356,27 @@ Capabilities as researched in November and December 2026; each adapter carries c
 
 Owlid complements, not replaces, each agent's own sandbox and permission system. When Owlid returns `ask`, the native prompt (including Claude Code Remote Control on a phone) remains fully functional.
 
+### 8.1 Autonomous agents (phase 12, slice 1 implemented 2026-12-22)
+
+Workflows, bots and agent frameworks that run on servers have no pre-action hook and nobody at their keyboard. They reach Owlid through the **agent API**, served by a daemon (on the server that runs them, or a dedicated gateway machine) when `agent_api` is set in config.yaml. Everything behind it is the daemon that already supervises coding agents: the same policy, approvals, containment and signed audit.
+
+| Piece | What it does |
+|---|---|
+| Registry (`owlid agents`, `agents.json`) | Each agent is a principal of its own: id, accountable owner (required), business process, and an API key shown once and stored as a SHA-256 hash. Disable, rotate and remove take effect on the next request. The file sits in the Owlid folder (`owlid.tamper`), and `owlid agents` is under `owlid.self_control`, so no agent can mint itself a key. |
+| `POST /v1/decide` | An action (tool name, kind, arguments, optionally a command, paths, URLs) plus the task context the caller states (run id, on behalf of, calling chain). Identity comes from the key, never from the body. Answers allow, deny or pending. |
+| `GET /v1/requests/{id}` | Where a pending request stands (pending, approved, denied), for the agent that filed it only. An approval allows the same action once in the same run (the grant is bound to the run). |
+| `/mcp` | The company's MCP tools over MCP streamable HTTP, stateless: each request is authenticated and served by its agent's gateway, so no session can be borrowed by another agent. Calls are rebuilt by the daemon, stamped with the agent's identity as the registry has it now, decided, forwarded with credentials the agent never sees, and their results scanned. Run context comes in `Owlid-Run-Id`, `Owlid-On-Behalf-Of` and `Owlid-Via` headers. |
+
+Every audited event of an autonomous agent carries a `principal` (agent, owner, process, run, on-behalf-of, via), `agent: service` and `user: agent:<id>`. Policies match it: `principal` and `process` globs scope a rule to agents (they never match coding agents), and `args` conditions on tool arguments express business rules (`amount: {gt: 10000}`, `to: {not_in: ["*@acme.com"]}`); a value that is present but unreadable (an amount that is not a number) never allows and turns a deny into an escalation. Shell actions sent to the API get the same syntax-tree analysis as a coding agent's commands; an action no rule covers escalates (P4).
+
+Escalations go to remote approvers whatever the machine's presence says, with a short hold (2 seconds): approvers are notified and the API answers pending at once, so no HTTP request hangs. With a hub, `approvers` route as for coding agents and high and critical still need a passkey; without one, a person on the server approves with `owlid approve`, which cannot approve critical requests (section 9).
+
+**What forces agents through Owlid** is credential custody: the company's tools (and, with the AI gateway, its models) are reachable only through Owlid, which holds their credentials, so an agent that skips Owlid has nothing to call. A network that lets agents reach those systems directly, or agents that hold their own long-lived credentials, defeat it; the deployment guide says so ([deploy/agents.md](deploy/agents.md)).
+
+Listening: loopback by default; any other address requires TLS (`tls_cert`, `tls_key`), or a TLS reverse proxy in front of 127.0.0.1. Keys travel only as `Authorization: Bearer`.
+
+Planned (ROADMAP phase 12): the registry on the hub (signed, synced, owner lifecycle and access reviews, approvals to the agent's owner or the process owner), workload identity instead of static keys, an AI gateway for model calls, and connectors (Python and TypeScript clients, framework middleware, low-code nodes, OpenAPI, A2A agent cards).
+
 ## 9. Human decision routing and authority
 
 Routing inputs: tier, policy `escalate` rules, mode, presence, approver availability. Fallback chain: primary approvers, then backups, then park. Implemented on the hub: the first wave is the request's own group (role, or an extra group such as `security`) minus people who marked themselves unavailable; after the company's fallback delay (default 15 minutes) everyone else who may approve is told; nobody available in the group means the backups hear at once. Notification order only: who may approve is what devices verify.
@@ -667,6 +688,8 @@ internal/
   hub/hubtest/         software passkey and hub test harness
   hubclient/           daemon side of the hub link (login, requests, decisions, audit upload)
   trust/               device-side roster pinning; passkey, knowledge and profile verification
+  agents/              registry of autonomous agents: owner, process, hashed API keys
+  agentapi/            agent API: decide, request state, MCP over HTTP for autonomous agents
   gateway/             MCP gateway, tool pinning, company tool pool, knowledge prompts
   bundles/             writing signed company knowledge into agents' own files
   lead/                lead agent: prompts, Bedrock judge, answers, precedents

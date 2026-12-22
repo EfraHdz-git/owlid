@@ -116,6 +116,8 @@ func TestShellCorpus(t *testing.T) {
 
 		// The agent cannot quietly disable or loosen its own supervision
 		{"owlid uninstall claude-code", Escalate, "owlid.self_control"},
+		{"owlid agents add helper --owner me", Escalate, "owlid.self_control"},
+		{"owlid agents rotate invoice-bot", Escalate, "owlid.self_control"},
 		{"echo '{}' > ~/.claude/settings.json", Escalate, "owlid.tamper"},
 		{"cp evil.yaml .owlid/policy.yaml", Escalate, "owlid.tamper"},
 		{"owlid policy test 'ls'", Allow, "owlid.read"},

@@ -22,9 +22,20 @@ type env struct {
 // never allows, and turns a deny into an escalation, as for shell words.
 func (r *Rule) matchesCall(tc *event.ToolCall, e *env) (ok, uncertain bool) {
 	m := &r.Match
-	if m.Command != nil || m.Recursive || !kindOK(m.Kind, tc.Kind) || !toolOK(m.Tool, tc.Tool) {
+	if m.Command != nil || m.Recursive || !kindOK(m.Kind, tc.Kind) || !toolOK(m.Tool, tc.Tool) || !principalOK(m, tc.Principal) {
 		return false, false
 	}
+	argHit, argOdd := argsOK(m.Args, tc.Input, r.Decision != Allow)
+	if !argHit {
+		return false, false
+	}
+	ok, uncertain = r.matchesPaths(tc, e)
+	return ok, uncertain || (ok && argOdd)
+}
+
+// matchesPaths applies the path conditions of a non-shell call.
+func (r *Rule) matchesPaths(tc *event.ToolCall, e *env) (ok, uncertain bool) {
+	m := &r.Match
 	paths := tc.Normalized.Paths
 	if m.OutsideCwd {
 		return slices.ContainsFunc(paths, func(p string) bool {
@@ -51,7 +62,7 @@ func hasWildcard(p string) bool { return strings.ContainsAny(p, "*?[") }
 // pattern: such a match never allows, and a deny becomes an escalation.
 func (r *Rule) matchesCommand(tc *event.ToolCall, c *Command, e *env) (ok, uncertain bool) {
 	m := &r.Match
-	if !kindOK(m.Kind, event.KindShell) || !toolOK(m.Tool, tc.Tool) {
+	if len(m.Args) > 0 || !kindOK(m.Kind, event.KindShell) || !toolOK(m.Tool, tc.Tool) || !principalOK(m, tc.Principal) {
 		return false, false
 	}
 	if c.RedirectOnly && (m.Command != nil || (len(m.Path) == 0 && !m.OutsideCwd)) {

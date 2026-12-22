@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -16,6 +17,15 @@ import (
 type CompanySource interface {
 	Listing(ctx context.Context) (*CompanyListing, error)
 	Call(ctx context.Context, tc *event.ToolCall, server, tool string, args json.RawMessage) (*event.Decision, *mcp.CallToolResult, error)
+}
+
+type headerKey struct{}
+
+// RequestHeader returns the HTTP header of the MCP request a company tool
+// call arrived in (the gateway served over HTTP), or nil.
+func RequestHeader(ctx context.Context) http.Header {
+	h, _ := ctx.Value(headerKey{}).(http.Header)
+	return h
 }
 
 // companyPoll is how often a gateway checks the daemon for catalog changes.
@@ -50,6 +60,9 @@ func (g *Gateway) SyncCompany(ctx context.Context) int {
 			out := *t
 			out.Name = name
 			g.server.AddTool(&out, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				if req.Extra != nil && req.Extra.Header != nil {
+					ctx = context.WithValue(ctx, headerKey{}, req.Extra.Header)
+				}
 				return g.callCompany(ctx, server, tool, req.Params.Arguments)
 			})
 		}

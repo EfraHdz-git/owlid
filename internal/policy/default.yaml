@@ -112,9 +112,9 @@ rules:
   - id: owlid.self_control
     tier: critical
     decision: escalate
-    message: The agent wants to control Owlid itself (install, approve, change mode, notifications or MCP tools).
+    message: The agent wants to control Owlid itself (install, approve, change mode, notifications, MCP tools or agent keys).
     match:
-      command: { program: ["owlid"], subcommand: ["init", "uninstall", "daemon", "approve", "deny", "away", "desk", "auto", "notify", "service", "profile", "ui", "shim", "login", "logout", "hub", "mcp"] }
+      command: { program: ["owlid"], subcommand: ["init", "uninstall", "daemon", "approve", "deny", "away", "desk", "auto", "notify", "service", "profile", "ui", "shim", "login", "logout", "hub", "mcp", "agents"] }
 
   # ── Persistence: files that make later commands run code (high) ─────────
   - id: persistence.startup_files

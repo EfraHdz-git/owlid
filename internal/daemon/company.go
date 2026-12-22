@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/EfraHdz-git/owlid/internal/event"
 	"github.com/EfraHdz-git/owlid/internal/gateway"
 	"github.com/EfraHdz-git/owlid/internal/ipc"
@@ -55,23 +57,38 @@ func (d *Daemon) callCompanyTool(ctx context.Context, req ipc.Request) ipc.Respo
 		agent, session, cwd = req.ToolCall.Agent, req.ToolCall.SessionID, req.ToolCall.Cwd
 	}
 	tc := gateway.MCPToolCall(agent, session, cwd, req.Server, req.MCPTool, req.Args)
-	dec := d.Decide(ctx, tc)
+	dec, res, err := d.CallCompany(ctx, tc, req.Server, req.MCPTool, req.Args)
 	if dec.Outcome != event.OutcomeAllow {
 		return ipc.Response{Decision: &dec}
 	}
-	res, err := d.Company().Call(gateway.WithSession(ctx, session), req.Server, req.MCPTool, req.Args)
 	if err != nil {
 		return ipc.Response{Decision: &dec, Error: err.Error()}
 	}
-	if fs := gateway.ScanResult(req.Server, req.MCPTool, res, time.Now()); len(fs) > 0 { // before the result leaves the daemon
+	data, _ := json.Marshal(res)
+	return ipc.Response{Decision: &dec, Result: data}
+}
+
+// CallCompany decides a company tool call that the daemon itself built
+// (tc from gateway.MCPToolCall) and forwards it when allowed. The result is
+// scanned before it leaves the daemon. A refusal comes back as the
+// decision with a nil result.
+func (d *Daemon) CallCompany(ctx context.Context, tc *event.ToolCall, server, tool string, args json.RawMessage) (event.Decision, *mcp.CallToolResult, error) {
+	dec := d.Decide(ctx, tc)
+	if dec.Outcome != event.OutcomeAllow {
+		return dec, nil, nil
+	}
+	res, err := d.Company().Call(gateway.WithSession(ctx, tc.SessionID), server, tool, args)
+	if err != nil {
+		return dec, nil, err
+	}
+	if fs := gateway.ScanResult(server, tool, res, time.Now()); len(fs) > 0 {
 		for i := range fs {
-			fs[i].Agent, fs[i].SessionID, fs[i].Project = string(agent), session, cwd
-			d.log.Warn("tool result scanned", "kind", fs[i].Kind, "server", req.Server, "tool", req.MCPTool)
+			fs[i].Agent, fs[i].SessionID, fs[i].Project = string(tc.Agent), tc.SessionID, tc.Cwd
+			d.log.Warn("tool result scanned", "kind", fs[i].Kind, "server", server, "tool", tool)
 		}
 		d.reportSignals(fs, nil)
 	}
-	data, _ := json.Marshal(res)
-	return ipc.Response{Decision: &dec, Result: data}
+	return dec, res, nil
 }
 
 // CompanyTrustFile holds the company command servers the developer allowed

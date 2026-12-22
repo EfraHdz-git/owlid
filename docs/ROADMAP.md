@@ -2,7 +2,7 @@
 
 Each phase ends with a demo that works end to end. Later phases are direction, not commitment. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 
-**Where it stands (2026-12-07):** phases 1 to 11 are implemented (phase 8 step 1: Teams and Slack alerts; step 2, interactive approvals, waits for a company that asks; phase 11, GitHub Copilot, waits for live validation in a Copilot session). v1.0.0 and v1.0.1 were released on 2026-12-05 and v1.0.2 (phases 9 to 11) on 2026-12-07; the demo hub at https://owlid.codetrend.com runs everything through phase 9. Phase 5's evaluation and paper draft are in `eval/README.md` and `docs/paper/owlid.md`; phase 7's controls are mapped to OWASP and NIST in [compliance-mapping.md](compliance-mapping.md). Next: the README demo and landing page, a multi-developer pilot, and the paper.
+**Where it stands (2026-12-22):** phases 1 to 11 are implemented, and phase 12 (autonomous agents) has its first slice (phase 8 step 1: Teams and Slack alerts; step 2, interactive approvals, waits for a company that asks; phase 11, GitHub Copilot, waits for live validation in a Copilot session). v1.0.0 and v1.0.1 were released on 2026-12-05 and v1.0.2 (phases 9 to 11) on 2026-12-07; the demo hub at https://owlid.codetrend.com runs everything through phase 9. Phase 5's evaluation and paper draft are in `eval/README.md` and `docs/paper/owlid.md`; phase 7's controls are mapped to OWASP and NIST in [compliance-mapping.md](compliance-mapping.md). Next: the README demo and landing page, a multi-developer pilot, and the paper.
 
 ## Phase 0: Foundations
 - Name: Owlid (decided). License: Apache-2.0.
@@ -168,6 +168,25 @@ Govern GitHub Copilot like the other agents: Copilot CLI, VS Code agent mode and
 - Next: a live Copilot session (CLI and VS Code) once the account's Copilot policy allows the CLI, to confirm tool and argument names as the other agents' live runs did; then whether hook "allow" skips VS Code's confirmation; token usage if Copilot records it; the cloud coding agent (no daemon on GitHub's runners) stays out of scope.
 
 **Exit:** a Copilot session in VS Code and in the CLI is held on a force-push and approved from the phone, reads of `.env` are denied, and a repository that disables hooks cannot switch off the managed policy hook.
+
+## Phase 12: Autonomous agents (slice 1 built 2026-12-22; see ARCHITECTURE 8.1)
+Govern every agent in the company, not only coding agents: workflows, bots and agent frameworks that run in business processes on servers, with no hook and nobody at their keyboard. The layers companies ask for are a registry, agent identity, MCP and AI gateways, and accountability; Owlid already has the policy engine, approvals with cryptographic authority and the signed audit, so the work is new front doors and an identity for the agent itself.
+
+What forces a third-party agent through Owlid is credential custody, not the API: the company's tools and models are reachable only through Owlid's gateways, which hold the credentials. The APIs and connectors make adopting it easy.
+
+Slice 1, agent identity and the agent API (built 2026-12-22):
+- [x] Agent registry (`owlid agents add|list|rotate|disable|enable|remove`): each agent has an id, an accountable owner (required: no orphan agents), a business process and an API key, shown once and stored as a hash; disabling or rotating takes effect at once. Agents cannot register agents (`owlid.self_control`).
+- [x] Principals on every event: agent, owner, process, run id, on-behalf-of and the calling chain, recorded in the signed audit.
+- [x] Business rules: policies match tool arguments (`args: {amount: {gt: 10000}}`, `to: {not_in: ["*@acme.com"]}`; numbers given as text are read, unreadable values never allow) and the acting agent or process (`principal`, `process`).
+- [x] Agent API on the daemon (`agent_api` in config.yaml; TLS required off loopback): `POST /v1/decide` for any framework or language, `GET /v1/requests/{id}` to wait for a person, and `/mcp`, the company's MCP tools over HTTP with Owlid holding their credentials. Escalations notify approvers and answer `pending` at once (no HTTP request hangs); an approval allows the same action once in the same run.
+- [x] Checked live (2026-12-22) with a built binary and real HTTP calls: a small payment allowed, a large one pending, approved on the server, the retry allowed once, a `.env` read denied, MCP tools listed over HTTP, the audit chain valid.
+
+Next slices:
+- Slice 2, registry on the hub: admins register agents in the console with owner and process, signed and synced to gateway devices like the catalog; owner leaves the roster, agent suspended; periodic access reviews ("does this agent still need this tool?") with the audit as evidence; approvals routed to the agent's owner or the process owner (`@owner`, `@process:finance`); workload identity (Kubernetes service accounts, cloud IAM roles) exchanged for short-lived keys instead of static ones.
+- Slice 3, AI gateway: a proxy for model APIs (Anthropic, OpenAI, Bedrock): models allowed per agent, redaction and data checks before prompts leave, token and cost budgets per agent (phase 9's pricing), prompt-injection indicators; or an integration that takes the audit of an existing gateway (LiteLLM, Kong, Cloudflare).
+- Slice 4, connectors: small Python and TypeScript clients, middleware for agent frameworks (LangGraph, OpenAI Agents SDK, CrewAI), an n8n node and a webhook form for low-code tools, and an OpenAPI description; A2A agent cards for agent-to-agent calls; OpenTelemetry GenAI attributes on exported traces.
+
+**Exit:** an agent framework on a server pays invoices through the company's ERP tool only via Owlid: small payments go through, a large one waits for finance on a phone and runs once approved, salaries stay closed to every agent but HR's, a disabled agent is refused at once, and an auditor sees each action with its agent, owner, run and approver.
 
 ## Next: first public release
 - [x] Merge `rewrite/go` into `main`; tag v1.0.0 (2026-12-05; v1.0.1 the same day, installers verified on Linux and Windows).
