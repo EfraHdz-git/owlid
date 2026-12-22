@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 
@@ -115,6 +116,14 @@ type Matcher struct {
 	// (grep -r, cp -r, tar c, ...) when a file inside them matches path.
 	Recursive bool          `yaml:"recursive,omitempty"`
 	Command   *CommandMatch `yaml:"command,omitempty"`
+	// Args are conditions on the tool's arguments (dotted keys), for
+	// business rules: {amount: {gt: 10000}}. Never matches shell commands.
+	Args map[string]ArgMatch `yaml:"args,omitempty"`
+	// Principal and Process match calls from registered autonomous agents
+	// (globs on the agent id and its business process). A rule that sets
+	// either never matches coding agents.
+	Principal []string `yaml:"principal,omitempty"`
+	Process   []string `yaml:"process,omitempty"`
 }
 
 // CommandMatch matches one simple shell command.
@@ -215,8 +224,25 @@ func validApprovers(groups []string) error {
 }
 
 func (m Matcher) validate() error {
-	if len(m.Kind) == 0 && len(m.Tool) == 0 && len(m.Path) == 0 && !m.OutsideCwd && m.Command == nil {
-		return errors.New("match must set at least one of kind, tool, path, outside_cwd, command")
+	if len(m.Kind) == 0 && len(m.Tool) == 0 && len(m.Path) == 0 && !m.OutsideCwd && m.Command == nil &&
+		len(m.Args) == 0 && len(m.Principal) == 0 && len(m.Process) == 0 {
+		return errors.New("match must set at least one of kind, tool, path, outside_cwd, command, args, principal, process")
+	}
+	if len(m.Args) > 0 && (m.Command != nil || slices.Contains(m.Kind, event.KindShell)) {
+		return errors.New("args cannot match shell commands (use command)")
+	}
+	for k, a := range m.Args {
+		if k == "" || strings.HasPrefix(k, ".") || strings.HasSuffix(k, ".") {
+			return fmt.Errorf("args: invalid key %q", k)
+		}
+		if err := a.validate(); err != nil {
+			return fmt.Errorf("args %s: %w", k, err)
+		}
+	}
+	for _, p := range slices.Concat(m.Principal, m.Process) {
+		if _, err := path.Match(p, ""); err != nil {
+			return fmt.Errorf("invalid pattern %q", p)
+		}
 	}
 	if len(m.PathNot) > 0 && len(m.Path) == 0 {
 		return errors.New("path_not requires path")

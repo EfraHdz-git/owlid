@@ -59,6 +59,7 @@ func commands() []command {
 		{name: "logout", summary: "Unlink this machine from its hub", run: runLogout},
 		{name: "tokens", summary: "Tokens and list-price cost of your agents on this machine: owlid tokens --by model", run: runTokens},
 		{name: "backup", summary: "Copies of agent conversations and memory; restore one: owlid backup list", run: runBackup},
+		{name: "agents", summary: "Register autonomous agents for the agent API: owlid agents add invoice-bot --owner maria", run: runAgents},
 		{name: "admin", summary: "Admin tasks on your own machine: owlid admin sign roster", run: runAdmin},
 		{name: "hub", summary: "Run and administer an Owlid hub server: owlid hub serve", run: runHub},
 	}

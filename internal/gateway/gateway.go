@@ -311,13 +311,18 @@ func MCPToolCall(agent event.Agent, session, cwd, server, tool string, raw json.
 // summary is "server.tool key=value ..." for approval screens and the audit,
 // with keys sorted and long values cut.
 func summary(server, tool string, args map[string]any) string {
+	return Summary(server+"."+tool, args)
+}
+
+// Summary is "name key=value ..." with keys sorted and long values cut.
+func Summary(name string, args map[string]any) string {
 	keys := make([]string, 0, len(args))
 	for k := range args {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
 	var b strings.Builder
-	b.WriteString(server + "." + tool)
+	b.WriteString(name)
 	for _, k := range keys {
 		v, _ := json.Marshal(args[k])
 		s := string(v)
@@ -366,14 +371,24 @@ func (g *Gateway) Held() map[string]map[string]string {
 // Serve runs the gateway on t (stdio for agents) until the client leaves.
 func (g *Gateway) Serve(ctx context.Context, t mcp.Transport) error {
 	defer g.Close()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	return g.Start(ctx).Run(ctx, t)
+}
+
+// Start loads the company tools (kept in step with the catalog until ctx
+// ends) and returns the MCP server, for callers that serve it themselves
+// (the agent API serves it over HTTP).
+func (g *Gateway) Start(ctx context.Context) *mcp.Server {
 	if g.opts.Company != nil {
-		ctx, cancel := context.WithCancel(ctx)
-		defer cancel()
 		g.addSearchTool()
 		go g.watchCompany(ctx, g.SyncCompany(ctx))
 	}
-	return g.server.Run(ctx, t)
+	return g.server
 }
+
+// MCPServer is the gateway's MCP server (after Start).
+func (g *Gateway) MCPServer() *mcp.Server { return g.server }
 
 // Close stops every upstream.
 func (g *Gateway) Close() {

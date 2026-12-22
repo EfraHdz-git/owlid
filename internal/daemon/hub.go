@@ -20,7 +20,7 @@ import (
 func (d *Daemon) routeToHub(ctx context.Context, tc *event.ToolCall, h policy.Hit, dec event.Decision) event.Decision {
 	dec.Surface = ""
 	dec.Approvers = h.Approvers
-	req, out, err := d.approvals.EscalateVia(ctx, tc, h, d.hold, d.hub)
+	req, out, err := d.approvals.EscalateVia(ctx, tc, h, d.holdFor(tc), d.hub)
 	groups := strings.Join(h.Approvers, " or ")
 	switch {
 	case err != nil:

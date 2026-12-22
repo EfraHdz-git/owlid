@@ -102,12 +102,47 @@ type Manager struct {
 	open     map[string]*entry
 	grants   map[string]grant
 	path     string // Persist: where parked requests and grants are saved
+	// decided remembers recent answers by request id for callers that poll
+	// (the agent API). Not persisted: after a restart the caller retries.
+	decided map[string]decision
+}
+
+type decision struct {
+	res Resolution
+	at  time.Time
+}
+
+// State is where a request stands, for callers that poll.
+type State string
+
+const (
+	StatePending  State = "pending"
+	StateApproved State = "approved"
+	StateDenied   State = "denied"
+	StateUnknown  State = "unknown" // never existed, expired, or decided before a restart
+)
+
+// Lookup reports a request's state and, once decided, its answer.
+func (m *Manager) Lookup(id string) (State, Resolution) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.purgeLocked()
+	if _, ok := m.open[id]; ok {
+		return StatePending, Resolution{}
+	}
+	if d, ok := m.decided[id]; ok {
+		if d.res.Approved {
+			return StateApproved, d.res
+		}
+		return StateDenied, d.res
+	}
+	return StateUnknown, Resolution{}
 }
 
 // NewManager returns a manager that notifies through n. A nil notifier is
 // allowed: requests can still be parked and approved locally.
 func NewManager(n Notifier) *Manager {
-	return &Manager{notifier: n, now: time.Now, open: map[string]*entry{}, grants: map[string]grant{}}
+	return &Manager{notifier: n, now: time.Now, open: map[string]*entry{}, grants: map[string]grant{}, decided: map[string]decision{}}
 }
 
 // Park records a request without notifying or waiting, for agents that
@@ -237,6 +272,7 @@ func (m *Manager) Resolve(id string, res Resolution) error {
 		return ErrSelfApproval // the request stays open for a real approver
 	}
 	delete(m.open, id)
+	m.decided[id] = decision{res: res, at: m.now()}
 	if e.waiting {
 		e.done <- res
 		return nil
@@ -276,6 +312,11 @@ func (m *Manager) purgeLocked() {
 	for id, e := range m.open {
 		if !e.waiting && e.req.Created.Before(cutoff) {
 			delete(m.open, id)
+		}
+	}
+	for id, d := range m.decided {
+		if d.at.Before(cutoff) {
+			delete(m.decided, id)
 		}
 	}
 	now := m.now()

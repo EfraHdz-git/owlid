@@ -218,6 +218,7 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 	startBackups(ctx, d, dir, log)
 	enableNotifier(ctx, d, dir, store, log)
 	startUI(ctx, d, store, dir, log)
+	startAgentAPI(ctx, d, dir, log)
 	log.Info("owlid daemon listening", "socket", sock, "state", dir)
 	if err := ipc.Serve(ctx, l, d.Handle); err != nil {
 		log.Error("serve", "err", err)

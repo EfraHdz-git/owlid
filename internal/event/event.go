@@ -26,11 +26,14 @@ const (
 	AgentShim        Agent = "shim"
 	// AgentMCP is an MCP client of the gateway that did not say which agent it is.
 	AgentMCP Agent = "mcp"
+	// AgentService is an autonomous agent (a registered principal) calling
+	// the agent API: a workflow, a bot, an agent framework on a server.
+	AgentService Agent = "service"
 )
 
 // Valid reports whether a is a known agent.
 func (a Agent) Valid() bool {
-	return oneOf(a, AgentClaudeCode, AgentCodex, AgentGeminiCLI, AgentCursor, AgentAntigravity, AgentCopilot, AgentShim, AgentMCP)
+	return oneOf(a, AgentClaudeCode, AgentCodex, AgentGeminiCLI, AgentCursor, AgentAntigravity, AgentCopilot, AgentShim, AgentMCP, AgentService)
 }
 
 // NativePrompt reports whether the agent can ask its user to confirm this
@@ -119,6 +122,10 @@ type ToolCall struct {
 	// Gateway marks a call that came through Owlid's MCP gateway rather than
 	// the agent's own hook: it has no native prompt to fall back on.
 	Gateway bool `json:"gateway,omitempty"`
+	// Principal identifies the registered autonomous agent behind a call
+	// from the agent API, and who it acts for. Nil for coding agents, whose
+	// identity is the developer (User).
+	Principal *Principal `json:"principal,omitempty"`
 
 	// Input is the agent-native tool input. It is data class A: it never
 	// leaves the machine. Use Shareable before sending a ToolCall anywhere.
@@ -126,6 +133,21 @@ type ToolCall struct {
 	// Transcript is the session transcript's path on this machine (class A,
 	// removed by Shareable); the lead agent's task context is read from it.
 	Transcript string `json:"transcript,omitempty"`
+}
+
+// Principal is a registered autonomous agent: its own identity, the person
+// accountable for it, and the chain it acts through in this call.
+type Principal struct {
+	ID      string `json:"id"`                // registry name, e.g. "invoice-bot"
+	Owner   string `json:"owner"`             // the accountable person
+	Process string `json:"process,omitempty"` // business process, e.g. "accounts-payable"
+	// RunID ties every call of one task together (grants are bound to it).
+	RunID string `json:"run_id,omitempty"`
+	// OnBehalfOf is the person or agent the run acts for, as the caller states it.
+	OnBehalfOf string `json:"on_behalf_of,omitempty"`
+	// Via lists agents that called this one for the task, outermost first,
+	// as the caller states them.
+	Via []string `json:"via,omitempty"`
 }
 
 // Shareable returns a copy of the call without class A data, safe to queue
@@ -141,6 +163,11 @@ func (tc ToolCall) Shareable() ToolCall {
 	out.Normalized.Paths = slices.Clone(tc.Normalized.Paths)
 	out.Normalized.URLs = slices.Clone(tc.Normalized.URLs)
 	out.Normalized.Questions = slices.Clone(tc.Normalized.Questions)
+	if tc.Principal != nil {
+		p := *tc.Principal
+		p.Via = slices.Clone(p.Via)
+		out.Principal = &p
+	}
 	return out
 }
 

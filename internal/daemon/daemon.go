@@ -116,6 +116,12 @@ func New(store *audit.Store, log *slog.Logger) *Daemon {
 	}
 }
 
+// RequestState reports where an escalation stands, for callers that poll
+// (the agent API).
+func (d *Daemon) RequestState(id string) (approval.State, approval.Resolution) {
+	return d.approvals.Lookup(id)
+}
+
 // Machine is the host name recorded on tool calls.
 func (d *Daemon) Machine() string { return d.machine }
 
@@ -308,7 +314,10 @@ func (d *Daemon) decide(ctx context.Context, tc *event.ToolCall) event.Decision 
 		}
 		return needsApprover(dec, v.Hit)
 	}
-	if !d.remote || !d.effective().remoteFirst() {
+	// An autonomous agent has nobody at its keyboard: its escalations always
+	// go to remote approvers when there are any, whatever this machine's
+	// presence says.
+	if !d.remote || (tc.Principal == nil && !d.effective().remoteFirst()) {
 		return d.atDesk(dec, tc, v.Hit)
 	}
 
@@ -322,6 +331,9 @@ func (d *Daemon) decide(ctx context.Context, tc *event.ToolCall) event.Decision 
 	case err != nil:
 		d.log.Error("notify failed; falling back to the native prompt", "err", err)
 		return dec
+	case out.Parked && tc.Principal != nil:
+		dec.Outcome = event.OutcomePark
+		dec.Reason = agentParked(req, v.Hit)
 	case out.Parked:
 		dec.Outcome = event.OutcomePark
 		dec.Reason = fmt.Sprintf("Owlid parked this as request %s: %s. The user is not at the keyboard and has been notified. "+
@@ -385,10 +397,21 @@ func toDecision(id string, v policy.Verdict) event.Decision {
 func parkLocally(dec event.Decision, req approval.Request, h policy.Hit) event.Decision {
 	dec.Outcome = event.OutcomePark
 	dec.Surface = ""
+	if req.ToolCall.Principal != nil {
+		dec.Reason = agentParked(req, h)
+		return dec
+	}
 	dec.Reason = fmt.Sprintf("Owlid: %s (%s, tier %s). This needs the user's approval. Stop and tell the user to run "+
 		"`owlid approve %s` (or `owlid deny %s`); after they approve, retry exactly the same action once.",
 		message(h), ruleName(h), h.Tier, req.ID, req.ID)
 	return dec
+}
+
+// agentParked tells an autonomous agent that a person must decide; the
+// agent API adds how to wait for the answer.
+func agentParked(req approval.Request, h policy.Hit) string {
+	return fmt.Sprintf("Owlid: %s (%s, tier %s). It waits for a person's approval as request %s.",
+		message(h), ruleName(h), h.Tier, req.ID)
 }
 
 // needsApprover handles escalations routed to a group. The agent's native

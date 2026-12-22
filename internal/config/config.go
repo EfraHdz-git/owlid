@@ -41,6 +41,8 @@ type Config struct {
 	Ntfy     *Ntfy     `yaml:"ntfy,omitempty"`
 	WhatsApp *WhatsApp `yaml:"whatsapp,omitempty"`
 	Backup   *Backup   `yaml:"backup,omitempty"`
+	// AgentAPI turns on the API for autonomous agents (owlid agents).
+	AgentAPI *AgentAPI `yaml:"agent_api,omitempty"`
 }
 
 // Backup configures the copies of agent conversations, memory and rules.
@@ -109,6 +111,15 @@ type Ntfy struct {
 	Token      string `yaml:"token,omitempty"`
 }
 
+// AgentAPI is where the daemon serves autonomous agents. An address other
+// than loopback needs TLS (or put a TLS reverse proxy in front of
+// 127.0.0.1).
+type AgentAPI struct {
+	Addr    string `yaml:"addr"` // host:port, e.g. 127.0.0.1:7341
+	TLSCert string `yaml:"tls_cert,omitempty"`
+	TLSKey  string `yaml:"tls_key,omitempty"`
+}
+
 // DefaultAwayAfter is the idle time after which auto mode means away.
 const DefaultAwayAfter = 5 * time.Minute
 
@@ -159,6 +170,9 @@ func Load(dir string) (*Config, error) {
 		if _, err := time.ParseDuration(c.AwayAfter); err != nil {
 			return nil, fmt.Errorf("%s: away_after: %w", configPath(dir), err)
 		}
+	}
+	if c.AgentAPI != nil && c.AgentAPI.Addr == "" {
+		return nil, fmt.Errorf("%s: agent_api: addr is required (for example 127.0.0.1:7341)", configPath(dir))
 	}
 	if c.PromptIdle != "" {
 		if _, err := time.ParseDuration(c.PromptIdle); err != nil {
