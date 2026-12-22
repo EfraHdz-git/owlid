@@ -1,0 +1,36 @@
+# Business rules for the invoice bot demo. Copy into ~/.owlid/policy.yaml on
+# the machine that serves the agent API (or the company's profile).
+version: 1
+rules:
+  - id: payments.routine
+    tier: low
+    decision: allow
+    message: Routine supplier payment.
+    match: { tool: ["erp.pay_invoice"], process: ["accounts-payable"], args: { amount: { lte: 10000 } } }
+
+  - id: payments.large
+    tier: high
+    decision: escalate
+    message: Payments over 10,000 need finance approval.
+    match: { tool: ["erp.pay_invoice"], args: { amount: { gt: 10000 } } }
+
+  - id: email.internal
+    tier: low
+    decision: allow
+    match: { tool: ["mail.send"], process: ["accounts-payable"], args: { to: { in: ["*@acme.com"] } } }
+
+  - id: email.external
+    tier: medium
+    decision: escalate
+    message: Email to people outside the company.
+    match: { tool: ["mail.send"], args: { to: { not_in: ["*@acme.com"] } } }
+
+  - id: hr.salaries
+    tier: high
+    decision: deny
+    message: Salaries are closed to agents.
+    match: { tool: ["hr.*salar*"] }
+
+# With a hub, send large payments to the finance group (their passkey decides):
+# route:
+#   payments.large: ["@finance"]
