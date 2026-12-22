@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/EfraHdz-git/owlid/internal/audit"
+	"github.com/EfraHdz-git/owlid/internal/event"
 	"github.com/EfraHdz-git/owlid/internal/hub"
 	"github.com/EfraHdz-git/owlid/internal/paths"
 )
@@ -123,18 +124,43 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 
 func printRows(w io.Writer, rows []audit.Row) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "SEQ\tTIME\tOUTCOME\tTOOL\tTARGET\tRULE")
+	fmt.Fprintln(tw, "SEQ\tTIME\tAGENT\tOUTCOME\tTOOL\tTARGET\tRULE\tDECIDED BY")
 	for _, r := range rows {
 		var e audit.Entry
 		if err := json.Unmarshal([]byte(r.Body), &e); err != nil {
-			fmt.Fprintf(tw, "%d\t?\t?\t?\tunreadable entry\t\n", r.Seq)
+			fmt.Fprintf(tw, "%d\t?\t?\t?\t?\tunreadable entry\t\t\n", r.Seq)
 			continue
 		}
 		target := e.ToolCall.Normalized.Target()
-		fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\t%s\n", r.Seq, e.Time.Local().Format("01-02 15:04:05"),
-			e.Decision.Outcome, e.ToolCall.Tool, truncate(target, 60), e.Decision.RuleID)
+		fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.Seq, e.Time.Local().Format("01-02 15:04:05"), actor(e.ToolCall),
+			e.Decision.Outcome, e.ToolCall.Tool, truncate(target, 50), e.Decision.RuleID, decider(e.Decision))
 	}
 	_ = tw.Flush()
+}
+
+// actor is who acted: a registered autonomous agent (with its run), or the
+// coding agent.
+func actor(tc event.ToolCall) string {
+	if p := tc.Principal; p != nil {
+		if p.RunID != "" {
+			return truncate(p.ID+" ("+p.RunID+")", 36)
+		}
+		return p.ID
+	}
+	return string(tc.Agent)
+}
+
+// decider is who decided: the rules, a one-time grant (and who approved
+// it), the lead agent or a person.
+func decider(d event.Decision) string {
+	by := strings.TrimPrefix(string(d.DecidedBy), "human:")
+	if d.DecidedBy == event.DecidedByGrant {
+		// the reason reads "Owlid: approved earlier by <who> (one-time grant)"
+		if _, who, ok := strings.Cut(d.Reason, " by "); ok {
+			by = "grant: " + strings.TrimSuffix(who, " (one-time grant)")
+		}
+	}
+	return truncate(by, 32)
 }
 
 func truncate(s string, n int) string {

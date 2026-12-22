@@ -1,6 +1,6 @@
 # Autonomous agents: the agent API
 
-Coding agents reach Owlid through their hooks. Autonomous agents (workflows, bots, agent frameworks running in business processes) reach it through the **agent API**: they ask before they act, and they reach the company's tools only through Owlid. Every call goes through the same policy, approvals and signed audit as a coding agent's, with the agent's own identity on it. Design: [ARCHITECTURE 8.1](../ARCHITECTURE.md).
+Coding agents reach Owlid through their hooks. Autonomous agents (workflows, bots, agent frameworks running in business processes) reach it through the **agent API**: they ask before they act, and they reach the company's tools only through Owlid. Every call goes through the same policy, approvals and signed audit as a coding agent's, with the agent's own identity on it. Design: [ARCHITECTURE 8.1](../ARCHITECTURE.md). A runnable demo: [examples/invoice-bot](../../examples/invoice-bot/README.md).
 
 ## 1. Turn it on
 
