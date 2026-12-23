@@ -48,7 +48,7 @@ test("hub and console: passkeys, pages, channels, phone layout", async ({ page }
 
   await test.step("every console page renders", async () => {
     const pages: Record<string, string> = { "": "Overview", requests: "Requests", security: "Security", reports: "Reports", team: "Team",
-      devices: "Devices", tools: "Tools", docs: "Docs", knowledge: "Knowledge", policy: "Policy", notifications: "Notifications" };
+      devices: "Devices", agents: "Agents", tools: "Tools", docs: "Docs", knowledge: "Knowledge", policy: "Policy", notifications: "Notifications" };
     for (const [path, title] of Object.entries(pages)) {
       await page.goto(`${BASE}/console/${path}`);
       await expect(page.locator("main h1").first()).toHaveText(title);

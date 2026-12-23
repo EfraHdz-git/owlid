@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/EfraHdz-git/owlid/internal/agents"
 	"github.com/EfraHdz-git/owlid/internal/approval"
 	"github.com/EfraHdz-git/owlid/internal/attention"
 	"github.com/EfraHdz-git/owlid/internal/audit"
@@ -55,6 +56,7 @@ type Daemon struct {
 	presence   presence.Detector
 	awayAfter  time.Duration
 	promptIdle time.Duration
+	agents     *agents.Registry // autonomous agents (agent API), nil when off
 
 	uiURL string // the local web UI, with its session token (see api.go)
 
@@ -114,6 +116,22 @@ func New(store *audit.Store, log *slog.Logger) *Daemon {
 		monitor:    monitor.New(),
 		contain:    newContainment(),
 	}
+}
+
+// SetAgents gives the daemon the registry of autonomous agents it serves
+// (the agent API); a hub link reports it and applies suspensions.
+func (d *Daemon) SetAgents(r *agents.Registry) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.agents = r
+}
+
+// Agents is the registry of autonomous agents, or nil when the agent API
+// is off.
+func (d *Daemon) Agents() *agents.Registry {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.agents
 }
 
 // RequestState reports where an escalation stands, for callers that poll

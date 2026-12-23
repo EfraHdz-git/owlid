@@ -3,6 +3,7 @@ import { api, post, type Overview } from "./api";
 import { Icon } from "./ui";
 import { OverviewPage } from "./pages/Overview";
 import { RequestsPage } from "./pages/Requests";
+import { AgentsPage } from "./pages/Agents";
 import { DevicesPage } from "./pages/Devices";
 import { TeamPage } from "./pages/Team";
 import { PolicyPage } from "./pages/Policy";
@@ -23,6 +24,7 @@ const pages = [
   { id: "usage", label: "Token usage", group: "Operate", el: () => <UsagePage /> },
   { id: "team", label: "Team", group: "People and devices", el: () => <TeamPage /> },
   { id: "devices", label: "Devices", group: "People and devices", el: () => <DevicesPage /> },
+  { id: "agents", label: "Agents", group: "People and devices", el: () => <AgentsPage /> },
   { id: "tools", label: "Tools", group: "Tools and knowledge", el: () => <ToolsPage /> },
   { id: "docs", label: "Docs", group: "Tools and knowledge", el: () => <DocsPage /> },
   { id: "knowledge", label: "Knowledge", group: "Tools and knowledge", el: () => <KnowledgePage /> },

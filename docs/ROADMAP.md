@@ -183,8 +183,13 @@ Slice 1, agent identity and the agent API (built 2026-12-22):
 
 - [x] Demo (2026-12-22): `examples/invoice-bot`, an accounts-payable agent in plain Python through the agent API (routine payments allowed, a large one approved once in its run, external email approved, salaries denied), checked live; `owlid audit tail` shows the agent, its run and who decided.
 
+Slice 2, the registry on the hub (first part built 2026-12-23):
+- [x] Gateways report their agents to the hub every minute (id, owner, process, description, key hint, last use; never a key), and the console's Agents page shows every agent across gateways. Admins see all; others see the agents they own.
+- [x] The hub suspends, never grants: an admin or the agent's owner suspends it, only an admin lifts it, and the gateway refuses the key within a minute. Suspensions are kept on the gateway's disk, so a restart while the hub is unreachable does not lift them; an unreadable suspension file fails closed.
+- [x] No orphan agents: an agent whose owner is not a person on the team is suspended automatically, so removing a person suspends their agents at the next sync. A gateway revoked from the hub suspends all its agents.
+- [x] Access review: agents not used in 30 days are marked for review on the Agents page.
+- Next: approvals routed to the agent's owner or the process owner (`@owner`, `@process:finance`); per-agent tool access from the catalog (today an agent gets the gateway owner's tools); review reminders on the company's channels; workload identity (Kubernetes service accounts, cloud IAM roles) exchanged for short-lived keys.
 Next slices:
-- Slice 2, registry on the hub: admins register agents in the console with owner and process, signed and synced to gateway devices like the catalog; owner leaves the roster, agent suspended; periodic access reviews ("does this agent still need this tool?") with the audit as evidence; approvals routed to the agent's owner or the process owner (`@owner`, `@process:finance`); workload identity (Kubernetes service accounts, cloud IAM roles) exchanged for short-lived keys instead of static ones.
 - Slice 3, AI gateway: a proxy for model APIs (Anthropic, OpenAI, Bedrock): models allowed per agent, redaction and data checks before prompts leave, token and cost budgets per agent (phase 9's pricing), prompt-injection indicators; or an integration that takes the audit of an existing gateway (LiteLLM, Kong, Cloudflare).
 - Slice 4, connectors: small Python and TypeScript clients, middleware for agent frameworks (LangGraph, OpenAI Agents SDK, CrewAI), an n8n node and a webhook form for low-code tools, and an OpenAPI description; A2A agent cards for agent-to-agent calls; OpenTelemetry GenAI attributes on exported traces.
 

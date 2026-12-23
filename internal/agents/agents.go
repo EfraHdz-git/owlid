@@ -59,10 +59,14 @@ type Registry struct {
 	mod    time.Time
 	size   int64
 	agents []Agent
+	hub    hubState             // suspensions from the hub (hub.go)
+	used   map[string]time.Time // last accepted key, this process only
 }
 
 // Open returns the registry stored at path (missing means empty).
-func Open(path string) *Registry { return &Registry{path: path, now: time.Now} }
+func Open(path string) *Registry {
+	return &Registry{path: path, now: time.Now, used: map[string]time.Time{}}
+}
 
 // File is where the registry lives in an Owlid state folder.
 func File(stateDir string) string { return filepath.Join(stateDir, "agents.json") }
@@ -203,7 +207,8 @@ func (r *Registry) update(id string, f func(*Agent)) error {
 	return r.saveLocked()
 }
 
-// Authenticate returns the enabled agent the key belongs to.
+// Authenticate returns the enabled agent the key belongs to; an agent the
+// hub suspended is refused.
 func (r *Registry) Authenticate(key string) (Agent, bool) {
 	if !strings.HasPrefix(key, KeyPrefix) {
 		return Agent{}, false
@@ -222,7 +227,15 @@ func (r *Registry) Authenticate(key string) (Agent, bool) {
 			found, ok = a, true
 		}
 	}
-	return found, ok && !found.Disabled
+	if !ok || found.Disabled {
+		return Agent{}, false
+	}
+	r.loadHubLocked()
+	if r.hubReasonLocked(found.ID) != "" {
+		return Agent{}, false
+	}
+	r.used[found.ID] = r.now().UTC()
+	return found, true
 }
 
 func newKey() (key, hash, hint string) {

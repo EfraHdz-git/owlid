@@ -7,7 +7,7 @@ import (
 
 // Offboarding in one action: removing a person deletes their devices (the
 // daemons then withdraw company tools and knowledge from their agents),
-// sessions, passkeys, invites, assistant connections, event subscriptions
+// sessions, passkeys, invites, the agents their gateways served, assistant connections, event subscriptions
 // and personal tokens. Their past requests stay in the history.
 
 // RemoveUser deletes a person and everything that lets them act.
@@ -18,6 +18,7 @@ func (s *Store) RemoveUser(ctx context.Context, userID string) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 	for _, q := range []string{
+		`DELETE FROM agents WHERE device_id IN (SELECT id FROM devices WHERE user_id=?)`, // their gateways' agents
 		`DELETE FROM devices WHERE user_id=?`, `DELETE FROM sessions WHERE user_id=?`, `DELETE FROM credentials WHERE user_id=?`,
 		`DELETE FROM invites WHERE user_id=?`, `DELETE FROM device_codes WHERE user_id=?`, `DELETE FROM oauth_tokens WHERE user_id=?`,
 		`DELETE FROM oauth_codes WHERE user_id=?`, `DELETE FROM event_subs WHERE user_id=?`, `DELETE FROM catalog_creds WHERE user_id=?`,

@@ -375,7 +375,9 @@ Escalations go to remote approvers whatever the machine's presence says, with a 
 
 Listening: loopback by default; any other address requires TLS (`tls_cert`, `tls_key`), or a TLS reverse proxy in front of 127.0.0.1. Keys travel only as `Authorization: Bearer`.
 
-Planned (ROADMAP phase 12): the registry on the hub (signed, synced, owner lifecycle and access reviews, approvals to the agent's owner or the process owner), workload identity instead of static keys, an AI gateway for model calls, and connectors (Python and TypeScript clients, framework middleware, low-code nodes, OpenAPI, A2A agent cards).
+**The registry on the hub** (slice 2, 2026-12-23). A gateway linked to a hub reports its agents every minute (`POST /device/v1/agents`: id, owner, process, description, key hint, last use; never a key) and gets back the ones it must refuse. The console's Agents page lists every agent across gateways with its status and last use, and marks agents unused for 30 days for review. Keys never leave the gateway, so a compromised hub cannot create an agent that works; it can only suspend, which takes access away (as with a deny, that is always allowed). An admin or the owner suspends; only an admin lifts a hub suspension, and the hub cannot lift a gateway's own `disable`. An agent whose owner is not a person on the team is suspended automatically (no orphans), so offboarding a person suspends their agents at the next sync. Suspensions are kept on the gateway's disk (`agents-hub.json`): a restart while the hub is unreachable keeps them, an unreadable file suspends every agent, and a gateway revoked from the hub suspends all of its agents.
+
+Planned (ROADMAP phase 12): approvals routed to the agent's owner or the process owner, per-agent tool access from the catalog, workload identity instead of static keys, an AI gateway for model calls, and connectors (Python and TypeScript clients, framework middleware, low-code nodes, OpenAPI, A2A agent cards).
 
 ## 9. Human decision routing and authority
 
