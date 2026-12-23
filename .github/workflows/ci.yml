@@ -38,7 +38,7 @@ jobs:
           go-version-file: go.mod
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.9"
+          python-version: "3.x"
       - uses: actions/setup-node@v4
         with:
           node-version: 22

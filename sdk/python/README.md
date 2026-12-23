@@ -1,6 +1,6 @@
 # owlid-agent (Python)
 
-Ask Owlid before an autonomous agent acts. Standard library only, Python 3.9+.
+Ask Owlid before an autonomous agent acts. Standard library only, Python 3.11+.
 
 ```python
 from owlid_agent import Owlid, Denied

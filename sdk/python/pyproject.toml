@@ -3,7 +3,7 @@ name = "owlid-agent"
 version = "0.1.0"
 description = "Ask Owlid before an autonomous agent acts: decisions, approvals and audit through the agent API."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 license = "Apache-2.0"
 dependencies = []
 
