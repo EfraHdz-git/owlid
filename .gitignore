@@ -22,3 +22,7 @@ coverage.*
 # Browser test output
 /web/console/test-results/
 /web/console/playwright-report/
+
+# Python
+__pycache__/
+*.pyc
