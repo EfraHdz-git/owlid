@@ -283,6 +283,23 @@ func (d *Daemon) resolve(id string, res approval.Resolution) error {
 	return err
 }
 
+// Refuse records a deny the caller decided itself (an autonomous agent
+// calling a company tool it was not granted) in the audit, like any other
+// decision, so the attempt is visible.
+func (d *Daemon) Refuse(ctx context.Context, tc *event.ToolCall, ruleID, reason string) event.Decision {
+	if tc.MachineID == "" {
+		tc.MachineID = d.machine
+	}
+	tc.Presence = d.effective().presence
+	dec := event.Decision{ToolCallID: tc.ID, Outcome: event.OutcomeDeny, Reason: reason, RuleID: ruleID,
+		Tier: event.TierHigh, DecidedBy: event.DecidedByRules}
+	if _, err := d.audit.Append(ctx, audit.Entry{Time: d.now(), ToolCall: *tc, Decision: dec}); err != nil {
+		d.log.Error("audit append failed", "err", err, "tool_call", tc.ID)
+	}
+	d.securitySignals(tc, dec)
+	return dec
+}
+
 // Decide runs the decision pipeline for one tool call.
 func (d *Daemon) Decide(ctx context.Context, tc *event.ToolCall) event.Decision {
 	start := d.now()
@@ -312,7 +329,12 @@ func (d *Daemon) decide(ctx context.Context, tc *event.ToolCall) event.Decision 
 		return dec
 	}
 	v := policy.NewEvaluator(d.policies.get(tc.Cwd)).Evaluate(tc)
+	refuse := resolveOwner(tc, &v)
 	dec := toDecision(tc.ID, v)
+	if refuse != "" && v.Decision == policy.Escalate {
+		dec.Outcome, dec.Surface, dec.Reason = event.OutcomeDeny, "", refuse
+		return dec
+	}
 	if v.Decision != policy.Escalate {
 		return dec // grants only answer escalations: a deny always wins
 	}

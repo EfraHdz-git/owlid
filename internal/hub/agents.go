@@ -2,6 +2,7 @@ package hub
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"time"
@@ -23,8 +24,11 @@ CREATE TABLE IF NOT EXISTS agents (device_id TEXT NOT NULL, id TEXT NOT NULL, ow
   description TEXT NOT NULL DEFAULT '', key_hint TEXT NOT NULL DEFAULT '', disabled INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL DEFAULT 0,
   last_used INTEGER NOT NULL DEFAULT 0, reported INTEGER NOT NULL, suspended INTEGER NOT NULL DEFAULT 0,
   suspend_reason TEXT NOT NULL DEFAULT '', suspended_by TEXT NOT NULL DEFAULT '', suspended_at INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (device_id, id));
+  tools TEXT NOT NULL DEFAULT '[]', PRIMARY KEY (device_id, id));
 `
+
+// agentsMigrations upgrade hubs created before tool grants were reported.
+var agentsMigrations = []string{`ALTER TABLE agents ADD COLUMN tools TEXT NOT NULL DEFAULT '[]'`}
 
 // DeviceAgent is one agent as its gateway reports it (no key).
 type DeviceAgent struct {
@@ -36,6 +40,7 @@ type DeviceAgent struct {
 	Disabled    bool      `json:"disabled,omitempty"` // turned off on the gateway itself
 	Created     time.Time `json:"created"`
 	LastUsed    time.Time `json:"last_used,omitzero"`
+	Tools       []string  `json:"tools,omitempty"` // company tools granted on the gateway
 }
 
 // AgentReport is the body of POST /device/v1/agents.
@@ -64,6 +69,7 @@ type RegisteredAgent struct {
 	Process     string    `json:"process,omitempty"`
 	Description string    `json:"description,omitempty"`
 	KeyHint     string    `json:"key_hint,omitempty"`
+	Tools       []string  `json:"tools"`
 	Created     time.Time `json:"created"`
 	LastUsed    time.Time `json:"last_used,omitzero"`
 	Reported    time.Time `json:"reported"`
@@ -97,12 +103,20 @@ func (s *Store) ReportAgents(ctx context.Context, deviceID string, list []Device
 		if !a.LastUsed.IsZero() {
 			used = a.LastUsed.Unix()
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO agents (device_id,id,owner,process,description,key_hint,disabled,created,last_used,reported)
-			VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(device_id,id) DO UPDATE SET owner=excluded.owner, process=excluded.process,
+		tools := a.Tools
+		if len(tools) > 50 {
+			tools = tools[:50]
+		}
+		for i := range tools {
+			tools[i] = trimTo(tools[i], 128)
+		}
+		grants, _ := json.Marshal(append([]string{}, tools...))
+		if _, err := tx.ExecContext(ctx, `INSERT INTO agents (device_id,id,owner,process,description,key_hint,disabled,created,last_used,reported,tools)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(device_id,id) DO UPDATE SET owner=excluded.owner, process=excluded.process,
 			description=excluded.description, key_hint=excluded.key_hint, disabled=excluded.disabled, created=excluded.created,
-			last_used=MAX(agents.last_used, excluded.last_used), reported=excluded.reported`,
+			last_used=MAX(agents.last_used, excluded.last_used), reported=excluded.reported, tools=excluded.tools`,
 			deviceID, a.ID, trimTo(a.Owner, 64), trimTo(a.Process, 64), trimTo(a.Description, 200),
-			trimTo(a.KeyHint, 8), boolInt(a.Disabled), a.Created.Unix(), used, now); err != nil {
+			trimTo(a.KeyHint, 8), boolInt(a.Disabled), a.Created.Unix(), used, now, string(grants)); err != nil {
 			return nil, err
 		}
 	}
@@ -143,7 +157,7 @@ func (s *Store) ReportAgents(ctx context.Context, deviceID string, list []Device
 // Agents lists the registry (one gateway, or all when deviceID is empty).
 func (s *Store) Agents(ctx context.Context, deviceID string) ([]RegisteredAgent, error) {
 	q := `SELECT a.device_id, COALESCE(d.name,''), a.id, a.owner, a.process, a.description, a.key_hint, a.disabled, a.created,
-		a.last_used, a.reported, a.suspended, a.suspend_reason, a.suspended_by, a.suspended_at
+		a.last_used, a.reported, a.suspended, a.suspend_reason, a.suspended_by, a.suspended_at, a.tools
 		FROM agents a LEFT JOIN devices d ON d.id=a.device_id`
 	var args []any
 	if deviceID != "" {
@@ -170,10 +184,13 @@ func (s *Store) Agents(ctx context.Context, deviceID string) ([]RegisteredAgent,
 		var a RegisteredAgent
 		var disabled, suspended int
 		var created, used, reported, suspendedAt int64
+		var grants string
 		if err := rows.Scan(&a.GatewayID, &a.Gateway, &a.ID, &a.Owner, &a.Process, &a.Description, &a.KeyHint, &disabled, &created,
-			&used, &reported, &suspended, &a.Reason, &a.SuspendedBy, &suspendedAt); err != nil {
+			&used, &reported, &suspended, &a.Reason, &a.SuspendedBy, &suspendedAt, &grants); err != nil {
 			return nil, err
 		}
+		a.Tools = []string{}
+		_ = json.Unmarshal([]byte(grants), &a.Tools)
 		a.Created, a.Reported = time.Unix(created, 0).UTC(), time.Unix(reported, 0).UTC()
 		if used > 0 {
 			a.LastUsed = time.Unix(used, 0).UTC()

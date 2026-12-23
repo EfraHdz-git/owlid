@@ -51,12 +51,22 @@ func (u *User) WebAuthnName() string                       { return u.Name }
 func (u *User) WebAuthnDisplayName() string                { return u.Display }
 func (u *User) WebAuthnCredentials() []webauthn.Credential { return u.creds }
 
+// PersonGroup is the approver group of exactly one person: "@person:maria"
+// (an autonomous agent's owner, see the daemon's "@owner").
+const PersonGroup = "person:"
+
 // CanApprove reports whether u belongs to any of the approver groups.
 // No groups means the request is the device owner's own (solo mode).
 func (u *User) CanApprove(groups []string) bool {
 	rank := slices.Index(Roles, u.Role)
 	for _, g := range groups {
 		g = strings.TrimPrefix(g, "@")
+		if name, ok := strings.CutPrefix(g, PersonGroup); ok {
+			if name != "" && strings.EqualFold(name, u.Name) {
+				return true
+			}
+			continue // never a role or group name
+		}
 		if r := slices.Index(Roles, g); r >= 0 && rank >= r {
 			return true
 		}
@@ -114,7 +124,7 @@ func OpenStore(dir string) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("hub schema: %w", err)
 	}
-	for _, m := range huntMigrations { // tables above must exist first
+	for _, m := range append(huntMigrations, agentsMigrations...) { // tables above must exist first
 		_, _ = db.Exec(m)
 	}
 	return &Store{db: db, now: time.Now}, nil

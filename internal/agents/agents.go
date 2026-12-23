@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -36,6 +37,31 @@ type Agent struct {
 	Disabled    bool      `json:"disabled,omitempty"`
 	KeyHash     string    `json:"key_hash"` // sha256 of the API key, hex
 	KeyHint     string    `json:"key_hint"` // last characters, to tell keys apart
+	// Tools are the company MCP tools the agent may use through /mcp, as
+	// globs on "server__tool" ("erp__*", "mail__send"). None by default.
+	Tools []string `json:"tools,omitempty"`
+}
+
+// AllowsTool reports whether the agent was granted a company tool.
+func (a Agent) AllowsTool(server, tool string) bool {
+	name := server + "__" + tool
+	return slices.ContainsFunc(a.Tools, func(p string) bool {
+		ok, _ := path.Match(p, name)
+		return ok
+	})
+}
+
+// ValidTools checks tool grant globs.
+func ValidTools(globs []string) error {
+	for _, g := range globs {
+		if g == "" || strings.ContainsAny(g, " \t,") {
+			return fmt.Errorf("tool grant %q: use globs like erp__* or mail__send", g)
+		}
+		if _, err := path.Match(g, ""); err != nil {
+			return fmt.Errorf("tool grant %q: %w", g, err)
+		}
+	}
+	return nil
 }
 
 var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,62}$`)
@@ -152,6 +178,9 @@ func (r *Registry) Add(a Agent) (key string, err error) {
 	if strings.TrimSpace(a.Owner) == "" {
 		return "", errors.New("every agent needs an owner: the person accountable for what it does")
 	}
+	if err := ValidTools(a.Tools); err != nil {
+		return "", err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := r.loadLocked(); err != nil {
@@ -171,6 +200,14 @@ func (r *Registry) Rotate(id string) (string, error) {
 	var key string
 	err := r.update(id, func(a *Agent) { key, a.KeyHash, a.KeyHint = newKey() })
 	return key, err
+}
+
+// SetTools replaces the company tools an agent may use.
+func (r *Registry) SetTools(id string, globs []string) error {
+	if err := ValidTools(globs); err != nil {
+		return err
+	}
+	return r.update(id, func(a *Agent) { a.Tools = slices.Clone(globs) })
 }
 
 // SetDisabled turns an agent off (its key is refused) or back on.

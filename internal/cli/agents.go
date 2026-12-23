@@ -17,7 +17,8 @@ import (
 )
 
 const agentsUsage = `usage: owlid agents [list]
-       owlid agents add <id> --owner <person> [--process <name>] [--description <text>]
+       owlid agents add <id> --owner <person> [--process <name>] [--description <text>] [--tools <globs>]
+       owlid agents tools <id> <globs | none>
        owlid agents rotate <id>
        owlid agents disable <id> | enable <id> | remove <id>
 
@@ -26,6 +27,9 @@ Owlid's agent API instead of a coding agent's hook. Each one is registered
 with the person accountable for it and the business process it runs in, and
 gets an API key: shown once, stored only as a hash. Policies can match an
 agent (principal) and its process; every decision is audited with both.
+
+An agent reaches no company MCP tools until it is granted some: --tools
+takes comma-separated globs on server__tool ("erp__*,mail__send").
 
 Turn the API on in config.yaml, then restart the daemon:
 
@@ -50,6 +54,18 @@ func runAgents(args []string, stdout, stderr io.Writer) int {
 		return agentsList(reg, stdout, stderr)
 	case "add":
 		return agentsAdd(reg, args, stdout, stderr)
+	case "tools":
+		if len(args) != 2 {
+			fmt.Fprintln(stderr, agentsUsage)
+			return ExitUsage
+		}
+		grants := toolList(args[1])
+		if err := reg.SetTools(args[0], grants); err != nil {
+			fmt.Fprintf(stderr, "owlid agents: %s: %v\n", args[0], err)
+			return ExitError
+		}
+		fmt.Fprintf(stdout, "Agent %s may use: %s\n", args[0], toolsText(grants))
+		return ExitOK
 	case "rotate", "disable", "enable", "remove":
 		if len(args) != 1 {
 			fmt.Fprintln(stderr, agentsUsage)
@@ -75,7 +91,7 @@ func agentsList(reg *agents.Registry, stdout, stderr io.Writer) int {
 		return ExitOK
 	}
 	w := tabwriter.NewWriter(stdout, 0, 2, 2, ' ', 0)
-	fmt.Fprintln(w, "ID\tOWNER\tPROCESS\tKEY\tSTATE\tCREATED")
+	fmt.Fprintln(w, "ID\tOWNER\tPROCESS\tTOOLS\tKEY\tCREATED\tSTATE")
 	for _, a := range list {
 		state := "enabled"
 		switch why := reg.HubSuspension(a.ID); {
@@ -84,10 +100,28 @@ func agentsList(reg *agents.Registry, stdout, stderr io.Writer) int {
 		case why != "":
 			state = "suspended by the hub: " + why
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t...%s\t%s\t%s\n", a.ID, a.Owner, dash(a.Process), a.KeyHint, state, a.Created.Local().Format("2006-01-02"))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t...%s\t%s\t%s\n", a.ID, a.Owner, dash(a.Process), toolsText(a.Tools), a.KeyHint, a.Created.Local().Format("2006-01-02"), state)
 	}
 	_ = w.Flush()
 	return ExitOK
+}
+
+// toolList parses comma-separated grants; "none" or "" is no tools.
+func toolList(s string) []string {
+	var out []string
+	for _, g := range strings.Split(s, ",") {
+		if g = strings.TrimSpace(g); g != "" && g != "none" {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+func toolsText(grants []string) string {
+	if len(grants) == 0 {
+		return "no company tools"
+	}
+	return strings.Join(grants, ",")
 }
 
 func dash(s string) string {
@@ -108,10 +142,12 @@ func agentsAdd(reg *agents.Registry, args []string, stdout, stderr io.Writer) in
 	fs.StringVar(&a.Owner, "owner", "", "")
 	fs.StringVar(&a.Process, "process", "", "")
 	fs.StringVar(&a.Description, "description", "", "")
+	tools := fs.String("tools", "", "")
 	if fs.Parse(args[1:]) != nil || fs.NArg() != 0 {
 		fmt.Fprintln(stderr, agentsUsage)
 		return ExitUsage
 	}
+	a.Tools = toolList(*tools)
 	key, err := reg.Add(a)
 	if err != nil {
 		fmt.Fprintf(stderr, "owlid agents: %v\n", err)

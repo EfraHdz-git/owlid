@@ -33,6 +33,22 @@ func TestAgentsCommand(t *testing.T) {
 	if code := runAgents([]string{"add", "no-owner"}, &out, &errb); code == ExitOK {
 		t.Error("an agent without an owner was added")
 	}
+	out.Reset()
+	if code := runAgents([]string{"tools", "invoice-bot", "erp__read_*,mail__send"}, &out, &errb); code != ExitOK {
+		t.Fatalf("tools: %d %s", code, errb.String())
+	}
+	if a, _ := agents.Open(agents.File(dir)).Get("invoice-bot"); !a.AllowsTool("erp", "read_balance") || a.AllowsTool("erp", "pay_invoice") {
+		t.Fatalf("grants: %+v", a.Tools)
+	}
+	if code := runAgents([]string{"tools", "invoice-bot", "bad glob"}, &out, &errb); code == ExitOK {
+		t.Error("an invalid grant was accepted")
+	}
+	if code := runAgents([]string{"tools", "invoice-bot", "none"}, &out, &errb); code != ExitOK {
+		t.Fatal("revoking tools failed")
+	}
+	if a, _ := agents.Open(agents.File(dir)).Get("invoice-bot"); len(a.Tools) != 0 {
+		t.Fatalf("none left grants: %+v", a.Tools)
+	}
 	if code := runAgents([]string{"disable", "invoice-bot"}, &out, &errb); code != ExitOK {
 		t.Fatal("disable failed")
 	}
