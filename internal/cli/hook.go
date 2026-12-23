@@ -20,6 +20,7 @@ import (
 	"github.com/EfraHdz-git/owlid/internal/adapter/codex"
 	"github.com/EfraHdz-git/owlid/internal/adapter/copilot"
 	"github.com/EfraHdz-git/owlid/internal/adapter/cursor"
+	"github.com/EfraHdz-git/owlid/internal/agents"
 	"github.com/EfraHdz-git/owlid/internal/approval"
 	"github.com/EfraHdz-git/owlid/internal/audit"
 	"github.com/EfraHdz-git/owlid/internal/backup"
@@ -216,6 +217,9 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		go d.WatchTokens(ctx)
 	}
 	startBackups(ctx, d, dir, log)
+	if cfg, err := config.Load(dir); err == nil && cfg.AgentAPI != nil {
+		d.SetAgents(agents.Open(agents.File(dir))) // before the hub link, which syncs it
+	}
 	enableNotifier(ctx, d, dir, store, log)
 	startUI(ctx, d, store, dir, log)
 	startAgentAPI(ctx, d, dir, log)

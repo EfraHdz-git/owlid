@@ -111,7 +111,15 @@ Agent frameworks call this from a tool wrapper or a before-tool callback, so eve
 
 Point the agent's MCP client at `https://<gateway>/mcp` (MCP streamable HTTP) with the same `Authorization` header, and optionally `Owlid-Run-Id`, `Owlid-On-Behalf-Of` and `Owlid-Via` (comma-separated calling agents). It lists the company's MCP servers from the catalog; each call is decided with the agent's identity and forwarded with credentials Owlid holds. A call that needs approval returns an error saying so, with the request id; once approved, the same call with the same run id goes through once.
 
-## 6. Make it the only way in
+## 6. See every agent on the hub
+
+Link the gateway machine to the company's hub (`owlid login https://<hub>`, as a service account person with the role whose tools the agents need). It then reports its agents every minute, and the console's **Agents** page lists them all: owner, process, gateway, status and last use, with agents unused for 30 days marked for review.
+
+- An admin or the agent's owner can **suspend** an agent from the console; the gateway refuses its key within a minute. Only an admin lifts a suspension.
+- An agent whose owner is not a person on the team is suspended automatically: removing someone from the team suspends their agents.
+- Keys never go to the hub. The hub can take access away but cannot give it: new agents and keys are made only on the gateway (`owlid agents add`).
+
+## 7. Make it the only way in
 
 An API cannot force anyone; custody of credentials can. To make Owlid the layer every agent goes through:
 

@@ -78,8 +78,11 @@ func agentsList(reg *agents.Registry, stdout, stderr io.Writer) int {
 	fmt.Fprintln(w, "ID\tOWNER\tPROCESS\tKEY\tSTATE\tCREATED")
 	for _, a := range list {
 		state := "enabled"
-		if a.Disabled {
+		switch why := reg.HubSuspension(a.ID); {
+		case a.Disabled:
 			state = "disabled"
+		case why != "":
+			state = "suspended by the hub: " + why
 		}
 		fmt.Fprintf(w, "%s\t%s\t%s\t...%s\t%s\t%s\n", a.ID, a.Owner, dash(a.Process), a.KeyHint, state, a.Created.Local().Format("2006-01-02"))
 	}
@@ -160,7 +163,11 @@ func startAgentAPI(ctx context.Context, d *daemon.Daemon, dir string, log *slog.
 		return
 	}
 	o := agentapi.Options{Addr: cfg.AgentAPI.Addr, CertFile: cfg.AgentAPI.TLSCert, KeyFile: cfg.AgentAPI.TLSKey}
-	api := agentapi.New(ctx, d, agents.Open(agents.File(dir)), log)
+	reg := d.Agents()
+	if reg == nil {
+		reg = agents.Open(agents.File(dir))
+	}
+	api := agentapi.New(ctx, d, reg, log)
 	go func() {
 		if err := api.ListenAndServe(ctx, o); err != nil {
 			log.Error("agent API stopped", "err", err, "addr", o.Addr)

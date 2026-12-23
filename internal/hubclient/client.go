@@ -151,6 +151,9 @@ func (c *Client) call(ctx context.Context, hc *http.Client, method, path string,
 			Error string `json:"error"`
 		}
 		_ = json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&e)
+		if res.StatusCode == http.StatusUnauthorized {
+			return fmt.Errorf("hub: %s (%d): %w", e.Error, res.StatusCode, ErrRevoked)
+		}
 		return fmt.Errorf("hub: %s (%d)", e.Error, res.StatusCode)
 	}
 	if out != nil {

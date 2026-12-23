@@ -125,6 +125,9 @@ func hubChannel(ctx context.Context, d *daemon.Daemon, dir string, store *audit.
 	go d.ReportTokens(ctx, c)
 	go c.WatchCatalog(ctx, log, func(cat gateway.CompanyCatalog) { d.ApplyCatalog(ctx, cat) },
 		func(bc bundles.Context) { d.ApplyContext(ctx, bc) })
+	if reg := d.Agents(); reg != nil { // a gateway for autonomous agents: report them, apply suspensions
+		go c.WatchAgents(ctx, log, reg)
+	}
 	c.ReportAudit(ctx, store, log)
 	log.Info("connected to hub", "url", link.URL, "user", link.User, "device", link.DeviceID)
 	return notify.Named{Name: "hub", Channel: c}, true
