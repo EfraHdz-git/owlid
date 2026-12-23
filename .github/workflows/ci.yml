@@ -28,6 +28,22 @@ jobs:
       - run: go test -race ./...
       - run: go build -trimpath ./cmd/owlid
 
+  sdk:
+    # The Python and TypeScript agent API clients against a real daemon.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: bash scripts/sdk-test.sh
+
   lint:
     runs-on: ubuntu-latest
     steps:

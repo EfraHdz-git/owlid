@@ -1,0 +1,19 @@
+[project]
+name = "owlid-agent"
+version = "0.1.0"
+description = "Ask Owlid before an autonomous agent acts: decisions, approvals and audit through the agent API."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/EfraHdz-git/owlid"
+Documentation = "https://github.com/EfraHdz-git/owlid/blob/main/docs/deploy/agents.md"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["owlid_agent"]

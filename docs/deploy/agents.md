@@ -82,7 +82,17 @@ curl -s https://owlid-gateway.internal:7341/v1/decide \
 - `allow`: go ahead. `deny`: do not, and do not retry; `reason` says why.
 - `pending`: a person must decide. Poll `GET /v1/requests/<request_id>` (`pending`, `approved`, `denied`); once approved, send the same action with the same `run_id`, which is allowed once.
 
-A small Python helper:
+The clients do this for you, including the wait and the retry in the same run: [Python](../../sdk/python/README.md) (standard library only) and [TypeScript](../../sdk/typescript/README.md) (`fetch`, no dependencies). The API itself is described in [agent-api.openapi.yaml](../agent-api.openapi.yaml).
+
+```python
+from owlid_agent import Owlid
+owlid = Owlid()
+with owlid.run("invoice-2026-0412"):
+    owlid.check("erp.pay_invoice", {"amount": 25000, "vendor": "Acme Paper"})   # waits for a person if needed
+    pay_invoice(...)
+```
+
+Without a client, a small Python helper:
 
 ```python
 import os, time, requests
