@@ -49,7 +49,7 @@ func TestAgentRegistry(t *testing.T) {
 	other := e.Person("li", "junior")
 	gw := e.Enroll(e.Person("svc-gateway", "staff"))
 	now := time.Now().UTC().Truncate(time.Second)
-	bot := hub.DeviceAgent{ID: "invoice-bot", Owner: "maria", Process: "accounts-payable", KeyHint: "x9Qa", Created: now, LastUsed: now}
+	bot := hub.DeviceAgent{ID: "invoice-bot", Owner: "maria", Process: "accounts-payable", KeyHint: "x9Qa", Created: now, LastUsed: now, Tools: []string{"erp__read_*"}}
 	ghost := hub.DeviceAgent{ID: "old-bot", Owner: "bob", Process: "sales", Created: now}
 
 	sync := report(t, gw, bot, ghost)
@@ -57,7 +57,8 @@ func TestAgentRegistry(t *testing.T) {
 		t.Fatalf("first sync: %+v", sync)
 	}
 	list := listAgents(t, admin)
-	if len(list) != 2 || list[0].ID != "invoice-bot" || list[0].Status != "active" || list[0].Gateway == "" || !list[0].LastUsed.Equal(now) || list[1].Status != "orphan" {
+	if len(list) != 2 || list[0].ID != "invoice-bot" || list[0].Status != "active" || list[0].Gateway == "" || !list[0].LastUsed.Equal(now) ||
+		len(list[0].Tools) != 1 || list[0].Tools[0] != "erp__read_*" || list[1].Status != "orphan" || list[1].Tools == nil {
 		t.Fatalf("admin view: %+v", list)
 	}
 	if raw := admin.Get("/api/console/agents", 200); strings.Contains(raw, "owlid_agent_") || strings.Contains(raw, "key_hash") {
@@ -113,4 +114,38 @@ func TestAgentReportLimits(t *testing.T) {
 		many[i] = hub.DeviceAgent{ID: "a", Owner: "x"}
 	}
 	gw.Call(http.MethodPost, "/device/v1/agents", hub.AgentReport{Agents: many}, http.StatusBadRequest)
+}
+
+// "@person:<name>" (an agent's owner, from "@owner") is one person: no
+// role, however high, satisfies it, and the gateway's owner still cannot
+// approve requests from their own gateway.
+func TestRoutedToOnePerson(t *testing.T) {
+	e := hubtest.NewEnv(t)
+	admin := e.Person("ad", "admin")
+	maria := e.Person("maria", "junior")
+	staff := e.Person("sam", "staff")
+	gw := e.Enroll(e.Person("svc-gateway", "staff"))
+
+	gw.Escalate("pay-1", "@person:maria")
+	inbox := func(p *hubtest.Person) string {
+		return string(p.Do(http.MethodGet, "/api/inbox", nil, false, 200)["open"])
+	}
+	if !strings.Contains(inbox(maria), "pay-1") || strings.Contains(inbox(staff), "pay-1") || strings.Contains(inbox(admin), "pay-1") {
+		t.Fatal("only the named person sees a request routed to them")
+	}
+	admin.Decide("pay-1", "approve", http.StatusForbidden)
+	staff.Decide("pay-1", "approve", http.StatusForbidden)
+	maria.Decide("pay-1", "approve", 200)
+	if ds := gw.Decisions(); len(ds) != 1 || !ds[0].Approved || ds[0].By != "maria" {
+		t.Fatalf("decision: %+v", ds)
+	}
+
+	for _, groups := range [][]string{{"@person:"}, {"@person:mari"}, {"@person:maria-x"}} {
+		if (&hub.User{Name: "maria", Role: "admin"}).CanApprove(groups) {
+			t.Errorf("%v matched maria", groups)
+		}
+	}
+	if !(&hub.User{Name: "Maria", Role: "junior"}).CanApprove([]string{"@person:maria"}) {
+		t.Error("names are case-insensitive")
+	}
 }

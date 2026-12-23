@@ -14,6 +14,7 @@ type AgentRow = {
   process?: string;
   description?: string;
   key_hint?: string;
+  tools: string[];
   created: string;
   last_used?: string;
   reported: string;
@@ -97,6 +98,7 @@ export function AgentsPage() {
               ["Process", sel.process || "-"],
               ["Description", sel.description || "-"],
               ["Gateway", sel.gateway],
+              ["Company tools", sel.tools?.length ? <span className="mono">{sel.tools.join(", ")}</span> : "none (granted on the gateway: owlid agents tools)"],
               ["Key", sel.key_hint ? <span className="mono">...{sel.key_hint}</span> : "-"],
               ["Registered", new Date(sel.created).toLocaleString()],
               ["Last used", sel.last_used ? ago(sel.last_used) : "never (since the gateway last started)"],

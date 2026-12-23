@@ -38,6 +38,7 @@ type Backend interface {
 	RequestState(id string) (approval.State, approval.Resolution)
 	Company() *gateway.Company
 	CallCompany(ctx context.Context, tc *event.ToolCall, server, tool string, args json.RawMessage) (event.Decision, *mcp.CallToolResult, error)
+	Refuse(ctx context.Context, tc *event.ToolCall, ruleID, reason string) event.Decision
 	Machine() string
 }
 

@@ -26,6 +26,9 @@ The key is printed once and Owlid keeps only a hash. Put it in the agent's secre
 
 ## 3. Write the rules for the business
 
+To send an agent's escalations to the person accountable for it, route them to `@owner` (with a hub, that person approves with their passkey; no role stands in for them). `@person:<name>` names one person directly.
+
+
 Rules go in the policy layers as usual (`~/.owlid/policy.yaml` on the gateway machine, or the company's profile). Rules can match tool arguments, the agent, and its process:
 
 ```yaml
@@ -55,7 +58,7 @@ rules:
     match: { tool: ["crm.export_*"], process: ["*"] }
 
 route:
-  payments.large: ["@finance"]
+  payments.large: ["@owner", "@finance"]   # the agent's owner, or finance
 ```
 
 `args` keys are dotted paths into the arguments (`payment.amount`); `gt`, `gte`, `lt`, `lte` compare numbers (text such as `"12,000.00"` is read as a number); `in` and `not_in` are globs, ignoring case; for a list (several recipients) any element counts. A value that is present but unreadable never allows. `principal` and `process` are globs on the agent id and its process, and never match coding agents. Anything no rule covers escalates. The built-in protections (secrets, destructive commands, Owlid's own files) apply to agents as well.
@@ -109,7 +112,13 @@ Agent frameworks call this from a tool wrapper or a before-tool callback, so eve
 
 ## 5. Give agents their tools through Owlid
 
-Point the agent's MCP client at `https://<gateway>/mcp` (MCP streamable HTTP) with the same `Authorization` header, and optionally `Owlid-Run-Id`, `Owlid-On-Behalf-Of` and `Owlid-Via` (comma-separated calling agents). It lists the company's MCP servers from the catalog; each call is decided with the agent's identity and forwarded with credentials Owlid holds. A call that needs approval returns an error saying so, with the request id; once approved, the same call with the same run id goes through once.
+An agent reaches no company tools until you grant them, on the gateway:
+
+```sh
+owlid agents tools invoice-bot "erp__read_*,erp__pay_invoice,mail__send"   # "none" revokes them all
+```
+
+Then point the agent's MCP client at `https://<gateway>/mcp` (MCP streamable HTTP) with the same `Authorization` header, and optionally `Owlid-Run-Id`, `Owlid-On-Behalf-Of` and `Owlid-Via` (comma-separated calling agents). It lists the company's MCP servers from the catalog; each call is decided with the agent's identity and forwarded with credentials Owlid holds. A call that needs approval returns an error saying so, with the request id; once approved, the same call with the same run id goes through once.
 
 ## 6. See every agent on the hub
 

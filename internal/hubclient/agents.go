@@ -34,7 +34,7 @@ func AgentReport(reg *agents.Registry) ([]hub.DeviceAgent, error) {
 	out := make([]hub.DeviceAgent, 0, len(list))
 	for _, a := range list {
 		out = append(out, hub.DeviceAgent{ID: a.ID, Owner: a.Owner, Process: a.Process, Description: a.Description,
-			KeyHint: a.KeyHint, Disabled: a.Disabled, Created: a.Created, LastUsed: reg.LastUsed(a.ID)})
+			KeyHint: a.KeyHint, Disabled: a.Disabled, Created: a.Created, LastUsed: reg.LastUsed(a.ID), Tools: a.Tools})
 	}
 	return out, nil
 }

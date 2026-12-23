@@ -56,6 +56,7 @@ type fixture struct {
 	n     *notifier
 	url   string
 	key   string // invoice-bot's
+	api   *Server
 }
 
 func setup(t *testing.T) *fixture {
@@ -88,7 +89,7 @@ func setup(t *testing.T) *fixture {
 	t.Cleanup(api.Close)
 	srv := httptest.NewServer(api.Handler())
 	t.Cleanup(srv.Close)
-	return &fixture{d: d, store: store, reg: reg, n: n, url: srv.URL, key: k}
+	return &fixture{d: d, store: store, reg: reg, n: n, url: srv.URL, key: k, api: api}
 }
 
 func (f *fixture) call(t *testing.T, method, path, key string, body any) (int, map[string]any) {
@@ -250,5 +251,21 @@ func TestPendingReasonIsForAnAgent(t *testing.T) {
 	r, _ := out["reason"].(string)
 	if !strings.Contains(r, "finance approval") || !strings.Contains(r, "/v1/requests/") || strings.Contains(r, "owlid approve") {
 		t.Fatalf("reason: %q", r)
+	}
+}
+
+// "@owner" routes an agent's escalation to its registered owner; without
+// a hub that person cannot be reached here, so the call is denied with
+// the approver named.
+func TestOwnerApproverResolvesToTheAgentsOwner(t *testing.T) {
+	f := setup(t)
+	extra := policy + "route:\n  payments.large: [\"@owner\"]\n"
+	if err := os.WriteFile(paths.UserPolicy(os.Getenv(paths.EnvHome)), []byte(extra), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, out := f.call(t, "POST", "/v1/decide", f.key, pay(25000, "run-1"))
+	ap, _ := out["approvers"].([]any)
+	if out["outcome"] != "deny" || len(ap) != 1 || ap[0] != "@person:maria" {
+		t.Fatalf("got %v", out)
 	}
 }

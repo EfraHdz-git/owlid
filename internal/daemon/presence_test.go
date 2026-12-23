@@ -13,6 +13,7 @@ import (
 	"github.com/EfraHdz-git/owlid/internal/config"
 	"github.com/EfraHdz-git/owlid/internal/event"
 	"github.com/EfraHdz-git/owlid/internal/ipc"
+	"github.com/EfraHdz-git/owlid/internal/policy"
 	"github.com/EfraHdz-git/owlid/internal/presence"
 )
 
@@ -172,4 +173,20 @@ func TestInactiveUserReturningGetsTerminalPrompt(t *testing.T) {
 	if open := d.approvals.Open(); len(open) != 0 {
 		t.Fatalf("phone request not withdrawn: %+v", open)
 	}
+}
+
+// A coding agent that hits a rule routed to "@owner" has no owner to ask.
+func TestOwnerApproverRefusesCodingAgents(t *testing.T) {
+	d, _, _ := awayReady(t, 20*time.Millisecond)
+	tc := shell(t.TempDir(), "git push --force")
+	v := policy.Verdict{Hit: policy.Hit{Decision: policy.Escalate, RuleID: "x", Approvers: []string{"@owner"}}}
+	if why := resolveOwner(tc, &v); !strings.Contains(why, "only a registered autonomous agent") {
+		t.Fatalf("coding agent: %q", why)
+	}
+	tc.Principal = &event.Principal{ID: "bot", Owner: "maria"}
+	v.Approvers = []string{"@owner", "@finance", "@owner"}
+	if why := resolveOwner(tc, &v); why != "" || strings.Join(v.Approvers, ",") != "@person:maria,@finance" {
+		t.Fatalf("agent: %q %v", why, v.Approvers)
+	}
+	_ = d
 }
