@@ -1,0 +1,110 @@
+openapi: 3.1.0
+info:
+  title: Owlid agent API
+  version: "1"
+  description: |
+    Autonomous agents ask Owlid before they act and reach the company's MCP
+    tools through it. Served by an Owlid daemon when `agent_api` is set in
+    config.yaml (loopback by default; other addresses need TLS). Identity
+    comes from the key, never from the body. Guide: docs/deploy/agents.md.
+servers:
+  - url: http://127.0.0.1:7341
+security:
+  - agentKey: []
+components:
+  securitySchemes:
+    agentKey:
+      type: http
+      scheme: bearer
+      description: The agent's key from `owlid agents add` (starts with owlid_agent_).
+  schemas:
+    Action:
+      type: object
+      required: [tool]
+      additionalProperties: false
+      properties:
+        tool: { type: string, description: 'What the action is, e.g. "erp.pay_invoice". Policies match it with tool globs.' }
+        kind: { type: string, enum: [mcp, web, shell, file_read, file_write, other], default: other }
+        args: { type: object, description: Arguments; policies match them with args conditions. }
+        command: { type: string, description: Shell command (kind shell only), analyzed like a coding agent's. }
+        paths: { type: array, items: { type: string } }
+        urls: { type: array, items: { type: string } }
+    DecideRequest:
+      type: object
+      required: [action]
+      additionalProperties: false
+      properties:
+        action: { $ref: "#/components/schemas/Action" }
+        run_id: { type: string, maxLength: 128, description: Ties the calls of one task; an approval allows the same action once in its run. }
+        on_behalf_of: { type: string, maxLength: 128 }
+        via: { type: array, maxItems: 16, items: { type: string }, description: Calling agents, outermost first. }
+    Decision:
+      type: object
+      required: [id, outcome, reason, tier]
+      properties:
+        id: { type: string }
+        outcome: { type: string, enum: [allow, deny, pending] }
+        reason: { type: string }
+        rule_id: { type: string }
+        tier: { type: string, enum: [low, medium, high, critical] }
+        request_id: { type: string, description: Set when pending. }
+        approvers: { type: array, items: { type: string } }
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+paths:
+  /v1/whoami:
+    get:
+      summary: The agent the key belongs to
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { id: { type: string }, owner: { type: string }, process: { type: string } }
+        "401": { description: Unknown, disabled or suspended key, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /v1/decide:
+    post:
+      summary: Ask before acting
+      description: |
+        allow: go ahead. deny: do not, and do not retry. pending: a person must
+        decide; poll /v1/requests/{id}, and once approved send the same action
+        again with the same run_id (allowed once).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/DecideRequest" } } }
+      responses:
+        "200": { description: The decision, content: { application/json: { schema: { $ref: "#/components/schemas/Decision" } } } }
+        "400": { description: Invalid request, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { description: Unknown, disabled or suspended key }
+  /v1/requests/{id}:
+    get:
+      summary: Where a pending request stands
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: State (only the agent that filed the request can see it)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request_id: { type: string }
+                  state: { type: string, enum: [pending, approved, denied, unknown] }
+                  decided_by: { type: string }
+                  next: { type: string }
+        "404": { description: Not this agent's request, or unknown }
+  /mcp:
+    post:
+      summary: Company MCP tools (MCP streamable HTTP, stateless)
+      description: |
+        The company's MCP servers, limited to the tools granted to this agent on
+        its gateway. Optional headers Owlid-Run-Id, Owlid-On-Behalf-Of and
+        Owlid-Via (comma-separated) describe the task. Credentials stay with Owlid.
+      responses:
+        "200": { description: MCP JSON-RPC response }
+        "401": { description: Unknown, disabled or suspended key }

@@ -49,7 +49,7 @@ Every decision lands in a tamper-evident audit log (hash chain plus Ed25519 sign
 | Cursor (agent CLI and editor) | shell, MCP, read and tool hooks, fail-closed | parked (Cursor's `--force` mode runs a hook's "ask") | live |
 | Antigravity CLI | `PreToolUse` | parked (skip-permissions mode runs a hook's "ask") | live |
 | GitHub Copilot (CLI, VS Code agent mode) | `preToolUse` | parked ("ask" is denied in autopilot and undocumented in VS Code) | tests |
-| Autonomous agents (workflows, bots, agent frameworks on servers) | the agent API: `POST /v1/decide` and MCP over HTTP ([guide](docs/deploy/agents.md), [demo](examples/invoice-bot/README.md)) | pending, then approved by a person (phone, hub or `owlid approve`) | tests, live API check |
+| Autonomous agents (workflows, bots, agent frameworks on servers) | the agent API: `POST /v1/decide` and MCP over HTTP ([guide](docs/deploy/agents.md), [demo](examples/invoice-bot/README.md), [Python](sdk/python/README.md) and [TypeScript](sdk/typescript/README.md) clients) | pending, then approved by a person (phone, hub or `owlid approve`) | tests, live API check |
 | Anything else | `owlid run -- <cmd>` or PATH shims | parked; `--wait` blocks until answered | tests |
 
 - **Policy:** a built-in pack (secrets, destructive commands, force pushes, infrastructure, self-protection), YAML layers per user and per repo, and locked **profiles** (`admin`, `staff`, `senior`, `junior`) that local files can tighten but never loosen.
