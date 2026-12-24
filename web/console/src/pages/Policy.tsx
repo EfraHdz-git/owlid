@@ -5,7 +5,17 @@ import { useLoad } from "../App";
 import { ago, post, type LeadSettings, type LeadStatus, type Overview, type PolicyRule } from "../api";
 import { Empty, ErrorNote, Pill, tierTone } from "../ui";
 
-const models: [string, string][] = [["us.anthropic.claude-sonnet-5-5", "Claude Sonnet 5.5 (recommended: measured best value)"], ["us.anthropic.claude-opus-5-5", "Claude Opus 5.5"]];
+const models: [string, string][] = [
+  ["us.anthropic.claude-sonnet-5-5", "Claude Sonnet 5.5 (recommended: measured best value)"],
+  ["us.anthropic.claude-opus-5-5", "Claude Opus 5.5"],
+  ["us.anthropic.claude-sonnet-4-6", "Claude Sonnet 4.6 (where 5.5 is not enabled in Bedrock yet)"],
+];
+
+// modelOptions always includes the model the hub actually uses, so the
+// page never shows a different one than the one in force.
+function modelOptions(current: string): [string, string][] {
+  return models.some(([id]) => id === current) || !current ? models : [...models, [current, `${current} (set on the hub)`]];
+}
 
 const pct = (n: number, of: number) => `${Math.round((n / Math.max(of, 1)) * 100)}%`;
 
@@ -34,7 +44,7 @@ function LeadAgent() {
       </p>
       {error ? <ErrorNote error={error} /> : (
         <div className="toolbar" style={{ margin: 0 }}>
-          <label className="count">Model <select value={f.model} disabled={!admin} onChange={(e) => save({ ...f, model: e.target.value })}>{models.map(([id, l]) => <option key={id} value={id}>{l}</option>)}</select></label>
+          <label className="count">Model <select value={f.model} disabled={!admin} onChange={(e) => save({ ...f, model: e.target.value })}>{modelOptions(f.model).map(([id, l]) => <option key={id} value={id}>{l}</option>)}</select></label>
           <label className="count">Allow only at confidence <select value={f.threshold} disabled={!admin} onChange={(e) => save({ ...f, threshold: Number(e.target.value) })}>{[0.7, 0.8, 0.9].map((t) => <option key={t} value={t}>{t}</option>)}</select></label>
         </div>
       )}
