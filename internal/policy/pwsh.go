@@ -226,7 +226,7 @@ func (p *psAnalyzer) addPath(c *Command, x Arg) {
 		return
 	}
 	if hasLiteral(x.Pattern) {
-		c.Globs = append(c.Globs, PathGlob{Pattern: p.sc.rebase(x.Pattern), MatchesDot: true})
+		c.Globs = append(c.Globs, PathGlob{Pattern: p.sc.rebase(x.Pattern), MatchesDot: true, Static: x.Literal && x.Glob})
 	}
 }
 

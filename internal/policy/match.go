@@ -91,8 +91,22 @@ func (r *Rule) matchesCommand(tc *event.ToolCall, c *Command, e *env) (ok, uncer
 	if len(m.Path) == 0 || slices.ContainsFunc(paths, func(p string) bool { return e.pathMatches(m, p) }) {
 		return true, false
 	}
-	if r.Decision != Allow && slices.ContainsFunc(c.Globs, func(g PathGlob) bool { return e.globMayMatch(m, g) }) {
-		return true, true
+	if r.Decision != Allow {
+		for _, g := range c.Globs {
+			if !e.globMayMatch(m, g) {
+				continue
+			}
+			// The wildcard could name a protected file. If it is plain text,
+			// look at what it names now: a real protected file is a hit, none
+			// at all is no match (".json" files are not "credentials.json").
+			if hit, known := e.globExpandsTo(m, g); known {
+				if hit {
+					return true, false
+				}
+				continue
+			}
+			return true, true
+		}
 	}
 	return false, false
 }

@@ -47,6 +47,9 @@ type PathGlob struct {
 	// MatchesDot is true when a wildcard at the start of a name may match a
 	// leading dot (a run-time value, or bash's dotglob option).
 	MatchesDot bool
+	// Static is true when every part is known text and only the wildcards
+	// are left for the shell: what it expands to can be read from disk now.
+	Static bool
 }
 
 // Arg is one argument after brace expansion, known-variable substitution and
@@ -339,7 +342,7 @@ func (a *analyzer) addPath(c *Command, x Arg) {
 	if p == "" || (!hasLiteral(p) && !a.sc.dotglob) {
 		return
 	}
-	c.Globs = append(c.Globs, PathGlob{Pattern: a.sc.rebase(p), MatchesDot: x.Unknown || a.sc.dotglob})
+	c.Globs = append(c.Globs, PathGlob{Pattern: a.sc.rebase(p), MatchesDot: x.Unknown || a.sc.dotglob, Static: x.Literal && x.Glob})
 }
 
 func opaque(text, reason string) Command {
