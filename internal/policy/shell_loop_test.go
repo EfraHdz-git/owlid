@@ -54,3 +54,28 @@ func TestDerivedLoopValues(t *testing.T) {
 		t.Errorf("archive loop still critical: %+v", v)
 	}
 }
+
+// Force-deleting worktrees and branches is irreversible like git.discard,
+// so it escalates even where loops made it visible.
+func TestForceDeletesEscalate(t *testing.T) {
+	ev := builtinEvaluator(t)
+	cases := []corpusCase{
+		{`git worktree remove --force ../wt/m1`, Escalate, "git.worktree_force_remove"},
+		{`git worktree remove -f ../wt/m1`, Escalate, "git.worktree_force_remove"},
+		{`for w in m1 t40; do git worktree remove --force "C:/wt/$w"; done`, Escalate, "git.worktree_force_remove"},
+		{`git branch -D cgs/m1-teams-scene`, Escalate, "git.branch_force_delete"},
+		{`git branch --delete --force cgs/m1`, Escalate, "git.branch_force_delete"},
+		{`git worktree list`, Allow, "git.local_write"},
+		{`git worktree remove ../wt/m1`, Allow, "git.local_write"}, // refuses if the worktree has changes
+	}
+	for _, c := range cases {
+		v := ev.Evaluate(shellCall(c.cmd))
+		if v.Decision != c.decision || v.RuleID != c.rule {
+			t.Errorf("%q: got %s %q, want %s %q", c.cmd, v.Decision, v.RuleID, c.decision, c.rule)
+		}
+	}
+	// git branch -d (merged branches only) is not a force delete.
+	if v := ev.Evaluate(shellCall(`git branch -d done-branch`)); v.RuleID == "git.branch_force_delete" {
+		t.Errorf("git branch -d flagged as a force delete: %+v", v)
+	}
+}

@@ -254,6 +254,20 @@ rules:
     match:
       command: { program: ["git"], subcommand: ["reset", "clean", "gc", "prune", "filter-branch", "filter-repo", "reflog"] }
 
+  - id: git.worktree_force_remove
+    tier: high
+    decision: escalate
+    message: Force-removes a git worktree; uncommitted changes in it are lost.
+    match:
+      command: { program: ["git"], subcommand: ["worktree"], args_any: ["remove"], flags_any: ["force", "f"] }
+
+  - id: git.branch_force_delete
+    tier: high
+    decision: escalate
+    message: Force-deletes or force-moves a branch, even if its commits are not merged anywhere.
+    match:
+      command: { program: ["git"], subcommand: ["branch"], flags_any: ["D", "force", "f"] }
+
   - id: git.exec_options
     tier: high
     decision: escalate
