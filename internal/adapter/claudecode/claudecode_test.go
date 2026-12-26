@@ -133,3 +133,20 @@ func TestQuestionAnsweredThroughUpdatedInput(t *testing.T) {
 		t.Fatalf("output: %s", b.String())
 	}
 }
+
+// Claude Code describes each shell command ("description"): it becomes the
+// call's intent, shown to approvers as the agent's own words.
+func TestParseKeepsTheAgentsDescription(t *testing.T) {
+	in := `{"session_id":"s","cwd":"/w","hook_event_name":"PreToolUse","tool_name":"Bash",
+		"tool_input":{"command":"ls -la ~/.claude.json","description":"Locate Claude credential storage (no contents read)"}}`
+	tc, err := Parse(strings.NewReader(in), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tc.Intent != "Locate Claude credential storage (no contents read)" {
+		t.Fatalf("intent: %q", tc.Intent)
+	}
+	if got := tc.Shareable().Intent; got != tc.Intent {
+		t.Fatalf("intent lost when shared: %q", got)
+	}
+}

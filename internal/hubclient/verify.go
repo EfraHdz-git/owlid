@@ -26,6 +26,7 @@ const rosterRefresh = 10 * time.Minute
 func outbound(r approval.Request) approval.Request {
 	r.ToolCall = r.ToolCall.Shareable()
 	r.ToolCall.Normalized.Command = notify.Redact(r.ToolCall.Normalized.Command)
+	r.ToolCall.Intent = notify.Redact(r.ToolCall.Intent)
 	r.Task = task.Clean(r.Task) // already clean; a second pass costs nothing
 	return r
 }

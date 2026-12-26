@@ -81,6 +81,7 @@ func Parse(r io.Reader, now time.Time) (*event.ToolCall, error) {
 		ID: event.NewID(now), Time: now.UTC(), Agent: event.AgentCopilot, SessionID: session,
 		Cwd: in.Cwd, Tool: name, Presence: event.PresenceUnknown, Input: raw,
 	}
+	tc.SetIntent(argx.First(args, "description", "intent"))
 	switch tool := strings.ToLower(name); {
 	case tool == "bash" || tool == "powershell":
 		tc.Kind, tc.Normalized.Command = event.KindShell, argx.First(args, argx.CommandKeys...)

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EfraHdz-git/owlid/internal/event"
 	"github.com/EfraHdz-git/owlid/internal/hub"
 	"github.com/EfraHdz-git/owlid/internal/hub/hubtest"
 )
@@ -147,5 +148,26 @@ func TestRoutedToOnePerson(t *testing.T) {
 	}
 	if !(&hub.User{Name: "Maria", Role: "junior"}).CanApprove([]string{"@person:maria"}) {
 		t.Error("names are case-insensitive")
+	}
+}
+
+// The approval page and the console show the agent's stated intent and
+// Owlid's own summary above the exact action.
+func TestRequestsCarryPlainWords(t *testing.T) {
+	e := hubtest.NewEnv(t)
+	jo := e.Person("jo", "junior")
+	staff := e.Person("sam", "staff")
+	admin := e.Person("ad", "admin")
+	dev := e.Enroll(jo)
+	req := hubtest.ForcePush("pw-1", event.TierHigh, "@staff")
+	req.ToolCall.SetIntent("Publish the release branch")
+	dev.Call(http.MethodPost, "/device/v1/requests", req, 200)
+	staff.WaitForOpen("pw-1")
+	page := staff.Get("/api/requests/pw-1", 200)
+	if !strings.Contains(page, `"intent":"Publish the release branch"`) || !strings.Contains(page, `"sees":"Runs git; writes no files"`) {
+		t.Fatalf("request view: %s", page)
+	}
+	if list := admin.Get("/api/console/requests", 200); !strings.Contains(list, `"intent":"Publish the release branch"`) {
+		t.Fatalf("console list: %s", list)
 	}
 }

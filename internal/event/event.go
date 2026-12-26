@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -122,6 +123,11 @@ type ToolCall struct {
 	// Gateway marks a call that came through Owlid's MCP gateway rather than
 	// the agent's own hook: it has no native prompt to fall back on.
 	Gateway bool `json:"gateway,omitempty"`
+	// Intent is what the agent says the call is for, in its own words (Claude
+	// Code's "description" of a command). It is the agent's claim, never
+	// evidence: approval screens show it as "the agent says" next to the
+	// exact action. Clipped by SetIntent.
+	Intent string `json:"intent,omitempty"`
 	// Principal identifies the registered autonomous agent behind a call
 	// from the agent API, and who it acts for. Nil for coding agents, whose
 	// identity is the developer (User).
@@ -148,6 +154,16 @@ type Principal struct {
 	// Via lists agents that called this one for the task, outermost first,
 	// as the caller states them.
 	Via []string `json:"via,omitempty"`
+}
+
+// SetIntent records the agent's stated purpose, on one line and at most
+// 200 characters.
+func (tc *ToolCall) SetIntent(s string) {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > 200 {
+		s = string(r[:197]) + "..."
+	}
+	tc.Intent = s
 }
 
 // Shareable returns a copy of the call without class A data, safe to queue
