@@ -84,6 +84,7 @@ func (a *analyzer) effects(c *Command, prog string, args []Arg) {
 	case "grep", "egrep", "fgrep":
 		if has("r", "R", "recursive", "dereference-recursive") || directoriesRecurse(args) {
 			a.reads(c, searchRoots(args, pos, "-e", "-f", "--regexp", "--file")...)
+			c.ReadOnly, c.ReadSkip = grepFilters(args)
 		}
 	case "rg", "ag":
 		// Both skip hidden and ignored files (such as a .env) unless told not to.
@@ -103,6 +104,42 @@ func (a *analyzer) effects(c *Command, prog string, args []Arg) {
 			a.reads(c, src...)
 		}
 	}
+}
+
+// grepFilters returns grep's --include and --exclude patterns. An include
+// that is not known text means any file may be read (no include filter);
+// an unknown exclude is dropped (it may exclude nothing).
+func grepFilters(args []Arg) (only, skip []string) {
+	unknownInclude := false
+	for i := 0; i < len(args); i++ {
+		x := args[i]
+		for _, f := range []string{"--include", "--exclude"} {
+			var val Arg
+			switch {
+			case x.Literal && strings.HasPrefix(x.Value, f+"="):
+				val = Arg{Value: strings.TrimPrefix(x.Value, f+"="), Literal: true}
+			case x.exact() && x.Value == f && i+1 < len(args):
+				i++
+				val = args[i]
+			case !x.Literal && strings.HasPrefix(x.Pattern, f+"="):
+				val = Arg{}
+			default:
+				continue
+			}
+			switch {
+			case f == "--include" && val.Literal && val.Value != "":
+				only = append(only, val.Value)
+			case f == "--include":
+				unknownInclude = true
+			case val.Literal && val.Value != "":
+				skip = append(skip, val.Value)
+			}
+		}
+	}
+	if unknownInclude {
+		only = nil
+	}
+	return only, skip
 }
 
 // writes records write targets; a target computed at run time is unknown.
