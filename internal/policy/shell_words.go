@@ -36,6 +36,45 @@ func (s *scope) words(ws []*syntax.Word) ([]Arg, error) {
 	return out, nil
 }
 
+// loopRefs lists the loop variables (see scope.loops) a node uses.
+func (s *scope) loopRefs(n syntax.Node) []string {
+	if len(s.loops) == 0 || s.off || n == nil {
+		return nil
+	}
+	var names []string
+	syntax.Walk(n, func(n syntax.Node) bool {
+		if p, ok := n.(*syntax.ParamExp); ok {
+			if name, simple := simpleParam(p); simple && s.loops[name] != nil && !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+		}
+		return true
+	})
+	return names
+}
+
+// loopCombos lists every combination of the loop variables' values: one
+// per iteration (or nested iterations) the command runs in.
+func (s *scope) loopCombos(names []string) ([]map[string]string, bool) {
+	total := 1
+	for _, n := range names {
+		if total *= len(s.loops[n]); total > maxLoopValues*maxLoopValues {
+			return nil, false
+		}
+	}
+	out := make([]map[string]string, 0, total)
+	for i := 0; i < total; i++ {
+		cur, k := map[string]string{}, i
+		for _, n := range names {
+			vals := s.loops[n]
+			cur[n] = vals[k%len(vals)]
+			k /= len(vals)
+		}
+		out = append(out, cur)
+	}
+	return out, true
+}
+
 func hasBraceExp(w *syntax.Word) bool {
 	for _, p := range w.Parts {
 		if _, ok := p.(*syntax.BraceExp); ok {

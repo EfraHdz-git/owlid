@@ -3,6 +3,7 @@ package policy
 import (
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -25,7 +26,7 @@ const (
 // file system: the policy cannot know a directory's contents statically.
 func (e *env) scopeHits(m *Matcher, c *Command, restrictive bool) (ok, uncertain bool) {
 	for _, root := range c.ReadRoots {
-		if e.treeHas(m, e.resolve(root)) {
+		if e.treeHas(m, e.resolve(root), c) {
 			return true, false
 		}
 	}
@@ -41,7 +42,7 @@ func (e *env) scopeHits(m *Matcher, c *Command, restrictive bool) (ok, uncertain
 			continue
 		}
 		for _, m2 := range matches {
-			if e.treeHas(m, filepath.ToSlash(m2)) {
+			if e.treeHas(m, filepath.ToSlash(m2), c) {
 				return true, false
 			}
 		}
@@ -52,7 +53,42 @@ func (e *env) scopeHits(m *Matcher, c *Command, restrictive bool) (ok, uncertain
 	return false, false
 }
 
-func (e *env) treeHas(m *Matcher, root string) bool {
+// filtered reports whether a recursive read skips a file by its base name
+// (grep --include/--exclude). Includes match without case where the file
+// system ignores it (more files are read); excludes match exactly (fewer
+// files are skipped): both err towards reading a protected file.
+func (e *env) filtered(c *Command, name string) bool {
+	if c == nil {
+		return false
+	}
+	if len(c.ReadOnly) > 0 {
+		in := false
+		for _, p := range c.ReadOnly {
+			n := name
+			if e.caseInsensitive {
+				p, n = strings.ToLower(p), strings.ToLower(n)
+			}
+			if ok, err := path.Match(p, n); err != nil || ok {
+				in = true // a bad pattern counts as matching
+				break
+			}
+		}
+		if !in {
+			return true
+		}
+	}
+	for _, p := range c.ReadSkip {
+		if strings.HasPrefix(name, ".") && !strings.HasPrefix(p, ".") {
+			continue // whether grep's "*" skips a leading dot is not assumed
+		}
+		if ok, err := path.Match(p, name); err == nil && ok {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *env) treeHas(m *Matcher, root string, c *Command) bool {
 	info, err := os.Stat(filepath.FromSlash(root))
 	if err != nil {
 		return false
@@ -82,6 +118,9 @@ func (e *env) treeHas(m *Matcher, root string) bool {
 				return fs.SkipDir
 			}
 			return nil
+		}
+		if e.filtered(c, d.Name()) {
+			return nil // grep --include/--exclude: never opened
 		}
 		if e.pathMatches(m, filepath.ToSlash(p)) {
 			found = true

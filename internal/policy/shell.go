@@ -29,6 +29,11 @@ type Command struct {
 	// ReadGlobs are read roots written with wildcards but no run-time
 	// parts ("internal/*.go"): checked by expanding them on disk.
 	ReadGlobs []string
+	// ReadOnly and ReadSkip narrow a recursive read to files whose base
+	// name matches one of ReadOnly (when set) and none of ReadSkip: grep's
+	// --include and --exclude. Unknown filters are left out (read all).
+	ReadOnly []string
+	ReadSkip []string
 	// RedirectOnly marks a pseudo-command that carries only a statement's
 	// redirection targets (for example the "/dev/sda" in "ls > /dev/sda").
 	RedirectOnly bool
@@ -145,7 +150,42 @@ func (a *analyzer) visit(n syntax.Node) bool {
 	return true
 }
 
+// call analyzes one simple command. Inside a for loop over plain words it
+// is analyzed once per iteration, with the loop variables' values (cd is
+// not followed this way: one directory per iteration cannot be tracked).
 func (a *analyzer) call(call *syntax.CallExpr) {
+	var node syntax.Node = call
+	if a.cur != nil {
+		node = a.cur // redirect targets too
+	}
+	if names := a.sc.loopRefs(node); len(names) > 0 && a.sc.loopCur == nil && !changesDir(call) {
+		combos, ok := a.sc.loopCombos(names)
+		if !ok {
+			a.out = append(a.out, opaque(printNode(call), "a loop too large to analyze"))
+			return
+		}
+		for _, cur := range combos {
+			a.sc.loopCur = cur
+			a.callOnce(call)
+		}
+		a.sc.loopCur = nil
+		return
+	}
+	a.callOnce(call)
+}
+
+func changesDir(call *syntax.CallExpr) bool {
+	if len(call.Args) == 0 {
+		return false
+	}
+	switch call.Args[0].Lit() {
+	case "cd", "pushd", "popd":
+		return true
+	}
+	return false
+}
+
+func (a *analyzer) callOnce(call *syntax.CallExpr) {
 	text := printNode(call)
 	args, err := a.sc.words(call.Args)
 	if err != nil {

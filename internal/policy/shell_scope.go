@@ -27,7 +27,15 @@ type scope struct {
 	tracked  map[*syntax.Assign]bool
 	cwd      string // directory from literal cd commands; "" = the call's cwd
 	dotglob  bool   // "*" may match dot files
+	// loops holds the values of variables set only by a for loop over plain
+	// words ("for w in m1 t40 t42"); a word that uses one is checked once
+	// per value, like brace expansion. loopCur is the value being checked.
+	loops   map[string][]string
+	loopCur map[string]string
 }
+
+// maxLoopValues bounds the values a loop variable is followed through.
+const maxLoopValues = 16
 
 // Builtins that assign variables in ways the analyzer does not follow.
 var opaqueAssigners = map[string]bool{
@@ -37,7 +45,8 @@ var opaqueAssigners = map[string]bool{
 
 func newScope(file *syntax.File, parent *scope) *scope {
 	s := &scope{vars: map[string]string{}, assigned: map[string]bool{}, poisoned: map[string]bool{},
-		top: map[*syntax.Stmt]bool{}, tracked: map[*syntax.Assign]bool{}}
+		top: map[*syntax.Stmt]bool{}, tracked: map[*syntax.Assign]bool{}, loops: map[string][]string{}}
+	loopSeen := map[string]int{}
 	if parent != nil {
 		s.vars, s.cwd, s.dotglob, s.off = maps.Clone(parent.vars), parent.cwd, parent.dotglob, parent.off
 	}
@@ -76,7 +85,13 @@ func newScope(file *syntax.File, parent *scope) *scope {
 				s.dotglob = true
 			}
 		case *syntax.WordIter:
-			s.poisoned[n.Name.Value] = true
+			name := n.Name.Value
+			loopSeen[name]++
+			if vals, ok := plainWords(n.Items); ok && loopSeen[name] == 1 {
+				s.loops[name] = vals
+			} else {
+				s.poisoned[name] = true
+			}
 		case *syntax.ArithmExp, *syntax.ArithmCmd, *syntax.LetClause, *syntax.CStyleLoop:
 			s.off = true
 		case *syntax.CallExpr:
@@ -96,7 +111,30 @@ func newScope(file *syntax.File, parent *scope) *scope {
 	for name := range s.poisoned {
 		delete(s.vars, name)
 	}
+	for name := range s.loops {
+		if s.poisoned[name] || s.assigned[name] || loopSeen[name] > 1 {
+			delete(s.loops, name) // also set some other way: not followed
+			s.poisoned[name] = true
+		}
+	}
 	return s
+}
+
+// plainWords returns a for loop's items when every one is plain text
+// (no quotes, expansions or wildcards) and there are few enough.
+func plainWords(items []*syntax.Word) ([]string, bool) {
+	if len(items) == 0 || len(items) > maxLoopValues {
+		return nil, false
+	}
+	out := make([]string, 0, len(items))
+	for _, w := range items {
+		v := w.Lit()
+		if v == "" || strings.ContainsAny(v, "*?[{}~$`\\\"'") {
+			return nil, false
+		}
+		out = append(out, v)
+	}
+	return out, true
 }
 
 // plainDecl reports whether a declaration only sets plain variables
@@ -117,7 +155,13 @@ func plainDecl(c *syntax.DeclClause) bool {
 // HOME and USERPROFILE resolve to "~", and PWD to ".", unless the script
 // assigns them.
 func (s *scope) lookup(name string) (string, bool) {
-	if s.off || s.poisoned[name] {
+	if s.off {
+		return "", false
+	}
+	if v, ok := s.loopCur[name]; ok {
+		return v, true
+	}
+	if s.poisoned[name] {
 		return "", false
 	}
 	if v, ok := s.vars[name]; ok {
