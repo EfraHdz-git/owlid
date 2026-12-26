@@ -42,10 +42,23 @@ func (s *scope) loopRefs(n syntax.Node) []string {
 		return nil
 	}
 	var names []string
+	var add func(name string, depth int)
+	add = func(name string, depth int) {
+		switch {
+		case s.loops[name] != nil:
+			if !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+		case s.derivedDeps[name] != nil && depth < 4:
+			for _, d := range s.derivedDeps[name] {
+				add(d, depth+1)
+			}
+		}
+	}
 	syntax.Walk(n, func(n syntax.Node) bool {
 		if p, ok := n.(*syntax.ParamExp); ok {
-			if name, simple := simpleParam(p); simple && s.loops[name] != nil && !slices.Contains(names, name) {
-				names = append(names, name)
+			if name, ok := cutParam(p); ok {
+				add(name, 0)
 			}
 		}
 		return true
@@ -157,6 +170,16 @@ func (s *scope) fields(parts []syntax.WordPart, split bool) []Arg {
 // part. $HOME/, $PWD/, $TMPDIR/ and $USERPROFILE start a path, never a flag.
 func (s *scope) param(b *fieldBuilder, p *syntax.ParamExp, quoted bool, next syntax.WordPart) {
 	name, simple := simpleParam(p)
+	if _, cut := cutParam(p); cut && !simple { // ${x#p} and friends on a known value
+		if v, ok := s.evalWord(&syntax.Word{Parts: []syntax.WordPart{p}}, 0); ok {
+			if quoted {
+				b.text(v, true, false)
+			} else {
+				b.expansion(v)
+			}
+			return
+		}
+	}
 	if simple {
 		if v, ok := s.lookup(name); ok {
 			if quoted {

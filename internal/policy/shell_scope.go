@@ -32,6 +32,11 @@ type scope struct {
 	// per value, like brace expansion. loopCur is the value being checked.
 	loops   map[string][]string
 	loopCur map[string]string
+	// derived are names a loop body assigns from the loop variable
+	// (name=${r#*:}): computed per iteration (shell_loopvars.go).
+	derived       map[string]*syntax.Word
+	derivedDeps   map[string][]string
+	derivedAssign map[*syntax.Assign]bool
 }
 
 // maxLoopValues bounds the values a loop variable is followed through.
@@ -45,8 +50,9 @@ var opaqueAssigners = map[string]bool{
 
 func newScope(file *syntax.File, parent *scope) *scope {
 	s := &scope{vars: map[string]string{}, assigned: map[string]bool{}, poisoned: map[string]bool{},
-		top: map[*syntax.Stmt]bool{}, tracked: map[*syntax.Assign]bool{}, loops: map[string][]string{}}
-	loopSeen := map[string]int{}
+		top: map[*syntax.Stmt]bool{}, tracked: map[*syntax.Assign]bool{}, loops: map[string][]string{},
+		derived: map[string]*syntax.Word{}, derivedDeps: map[string][]string{}, derivedAssign: map[*syntax.Assign]bool{}}
+	loopSeen, assignCount := map[string]int{}, map[string]int{}
 	if parent != nil {
 		s.vars, s.cwd, s.dotglob, s.off = maps.Clone(parent.vars), parent.cwd, parent.dotglob, parent.off
 	}
@@ -69,13 +75,16 @@ func newScope(file *syntax.File, parent *scope) *scope {
 	}
 	syntax.Walk(file, func(n syntax.Node) bool {
 		switch n := n.(type) {
+		case *syntax.ForClause:
+			s.loopBody(n)
 		case *syntax.Assign:
 			if n.Name == nil {
 				return true
 			}
 			name := n.Name.Value
 			s.assigned[name] = true
-			if !s.tracked[n] || n.Append || n.Index != nil || n.Array != nil {
+			assignCount[name]++
+			if (!s.tracked[n] && !s.derivedAssign[n]) || n.Append || n.Index != nil || n.Array != nil {
 				s.poisoned[name] = true
 			}
 			switch name {
@@ -87,7 +96,7 @@ func newScope(file *syntax.File, parent *scope) *scope {
 		case *syntax.WordIter:
 			name := n.Name.Value
 			loopSeen[name]++
-			if vals, ok := plainWords(n.Items); ok && loopSeen[name] == 1 {
+			if vals, ok := loopItems(n.Items); ok && loopSeen[name] == 1 {
 				s.loops[name] = vals
 			} else {
 				s.poisoned[name] = true
@@ -117,24 +126,45 @@ func newScope(file *syntax.File, parent *scope) *scope {
 			s.poisoned[name] = true
 		}
 	}
+	for name, deps := range s.derivedDeps {
+		ok := assignCount[name] == 1 && !s.poisoned[name] && s.loops[name] == nil
+		for _, d := range deps {
+			ok = ok && (s.loops[d] != nil || s.derived[d] == nil)
+		}
+		if !ok {
+			delete(s.derived, name)
+			delete(s.derivedDeps, name)
+			s.poisoned[name] = true
+		}
+	}
 	return s
 }
 
-// plainWords returns a for loop's items when every one is plain text
-// (no quotes, expansions or wildcards) and there are few enough.
-func plainWords(items []*syntax.Word) ([]string, bool) {
-	if len(items) == 0 || len(items) > maxLoopValues {
-		return nil, false
+// loopBody records the assignments of a for loop's body that derive a
+// value from its variable (and, with them, other known values).
+func (s *scope) loopBody(fc *syntax.ForClause) {
+	it, ok := fc.Loop.(*syntax.WordIter)
+	if !ok {
+		return
 	}
-	out := make([]string, 0, len(items))
-	for _, w := range items {
-		v := w.Lit()
-		if v == "" || strings.ContainsAny(v, "*?[{}~$`\\\"'") {
-			return nil, false
+	for _, st := range fc.Do {
+		call, ok := st.Cmd.(*syntax.CallExpr)
+		if !ok || len(call.Args) != 0 {
+			continue
 		}
-		out = append(out, v)
+		for _, as := range call.Assigns {
+			if as.Name == nil || as.Value == nil || as.Append || as.Index != nil || as.Array != nil || as.Naked {
+				continue
+			}
+			names, ok := evaluable(as.Value)
+			if !ok || !containsStr(names, it.Name.Value) {
+				continue
+			}
+			s.derivedAssign[as] = true
+			s.derived[as.Name.Value] = as.Value
+			s.derivedDeps[as.Name.Value] = names
+		}
 	}
-	return out, true
 }
 
 // plainDecl reports whether a declaration only sets plain variables
@@ -154,12 +184,20 @@ func plainDecl(c *syntax.DeclClause) bool {
 // lookup returns a variable's value when it is known before run time.
 // HOME and USERPROFILE resolve to "~", and PWD to ".", unless the script
 // assigns them.
-func (s *scope) lookup(name string) (string, bool) {
+func (s *scope) lookup(name string) (string, bool) { return s.lookupDepth(name, 0) }
+
+func (s *scope) lookupDepth(name string, depth int) (string, bool) {
 	if s.off {
 		return "", false
 	}
 	if v, ok := s.loopCur[name]; ok {
 		return v, true
+	}
+	if w, ok := s.derived[name]; ok {
+		if s.loopCur == nil {
+			return "", false
+		}
+		return s.evalWord(w, depth)
 	}
 	if s.poisoned[name] {
 		return "", false
