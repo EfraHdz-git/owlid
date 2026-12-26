@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -124,6 +125,15 @@ type Matcher struct {
 	// either never matches coding agents.
 	Principal []string `yaml:"principal,omitempty"`
 	Process   []string `yaml:"process,omitempty"`
+	// SkipReads leaves out shell commands that only read: a known read-only
+	// program (cat, grep, jq, ...) with no write target. owlid.tamper uses
+	// it so reading an agent's settings is not "changing" them.
+	SkipReads bool `yaml:"skip_reads,omitempty"`
+	// ContentAny matches only when a matched file's content has one of
+	// these regular expressions (case-insensitive), read from disk at
+	// decision time. A file that exists but cannot be read counts as a
+	// match; a missing one does not.
+	ContentAny []string `yaml:"content_any,omitempty"`
 }
 
 // CommandMatch matches one simple shell command.
@@ -238,6 +248,14 @@ func (m Matcher) validate() error {
 		if err := a.validate(); err != nil {
 			return fmt.Errorf("args %s: %w", k, err)
 		}
+	}
+	for _, re := range m.ContentAny {
+		if _, err := regexp.Compile("(?i)" + re); err != nil {
+			return fmt.Errorf("content_any %q: %w", re, err)
+		}
+	}
+	if len(m.ContentAny) > 0 && len(m.Path) == 0 {
+		return errors.New("content_any requires path")
 	}
 	for _, p := range slices.Concat(m.Principal, m.Process) {
 		if _, err := path.Match(p, ""); err != nil {

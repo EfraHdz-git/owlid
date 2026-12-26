@@ -30,6 +30,9 @@ func (r *Rule) matchesCall(tc *event.ToolCall, e *env) (ok, uncertain bool) {
 		return false, false
 	}
 	ok, uncertain = r.matchesPaths(tc, e)
+	if ok && !uncertain && !e.contentHit(m, tc.Normalized.Paths) {
+		return false, false
+	}
 	return ok, uncertain || (ok && argOdd)
 }
 
@@ -65,6 +68,9 @@ func (r *Rule) matchesCommand(tc *event.ToolCall, c *Command, e *env) (ok, uncer
 	if len(m.Args) > 0 || !kindOK(m.Kind, event.KindShell) || !toolOK(m.Tool, tc.Tool) || !principalOK(m, tc.Principal) {
 		return false, false
 	}
+	if m.SkipReads && readOnly(c) {
+		return false, false
+	}
 	if c.RedirectOnly && (m.Command != nil || (len(m.Path) == 0 && !m.OutsideCwd)) {
 		return false, false // redirect targets only answer path and write rules
 	}
@@ -89,6 +95,9 @@ func (r *Rule) matchesCommand(tc *event.ToolCall, c *Command, e *env) (ok, uncer
 		paths = append(slices.Clip(paths), c.Credentials...)
 	}
 	if len(m.Path) == 0 || slices.ContainsFunc(paths, func(p string) bool { return e.pathMatches(m, p) }) {
+		if len(m.Path) > 0 && !e.contentHit(m, paths) {
+			return false, false
+		}
 		return true, false
 	}
 	if r.Decision != Allow {

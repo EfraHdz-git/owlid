@@ -364,7 +364,39 @@ func (a *analyzer) newCommand(text, prog string, args []Arg) Command {
 // addPath records an argument as a path the command may touch. Flags count
 // only for their "=value" part. A pattern with no literal character ("*",
 // "$X") names nothing in particular and is skipped, unless dotglob is on.
+// webURL reports whether an argument is a URL that names no local file
+// ("https://host/path"). file:// URLs do name local files: they are
+// returned as the path they point to.
+func webURL(v string) (path string, web bool) {
+	i := strings.Index(v, "://")
+	if i <= 0 || strings.ContainsAny(v[:i], "/\\ ") {
+		return v, false
+	}
+	for _, r := range v[:i] {
+		if !schemeChar(r) {
+			return v, false
+		}
+	}
+	if strings.EqualFold(v[:i], "file") {
+		rest := v[i+3:]
+		if j := strings.IndexByte(rest, '/'); j > 0 && !strings.HasPrefix(rest, "/") {
+			rest = rest[j:] // file://host/path
+		}
+		return rest, false
+	}
+	return "", true
+}
+
+func schemeChar(r rune) bool {
+	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '+' || r == '.' || r == '-'
+}
+
 func (a *analyzer) addPath(c *Command, x Arg) {
+	if p, web := webURL(x.Pattern); web {
+		return // a web address, not a file on this machine
+	} else if p != x.Pattern {
+		x.Pattern, x.Value = p, strings.TrimPrefix(x.Value, x.Pattern[:len(x.Pattern)-len(p)])
+	}
 	if x.exact() {
 		v := x.Value
 		if strings.HasPrefix(v, "-") {

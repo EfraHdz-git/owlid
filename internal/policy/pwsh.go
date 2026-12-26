@@ -219,6 +219,9 @@ func (sc *psScope) value(t psToken) Arg {
 var psVarPattern = regexp.MustCompile(`\$(\{[^}]*\}|[A-Za-z0-9_:?]+|\(.*?\))`)
 
 func (p *psAnalyzer) addPath(c *Command, x Arg) {
+	if _, web := webURL(x.Pattern); web {
+		return // a web address, not a file on this machine
+	}
 	if x.Literal && !x.Glob {
 		if x.Value != "" {
 			c.Paths = append(c.Paths, p.sc.rebase(x.Value))
