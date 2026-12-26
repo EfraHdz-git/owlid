@@ -15,7 +15,7 @@ func TestForLoopValuesAreFollowed(t *testing.T) {
 		// A listed value that names a protected file.
 		{`for f in notes.txt .env; do cat "$f"; done`, Deny, "secrets.shell_read"},
 		{`for k in id_rsa id_ed25519; do cat ~/.ssh/$k; done`, Deny, "secrets.shell_read"},
-		{`for d in src .claude; do cat "$d/settings.json"; done`, Escalate, "owlid.tamper"},
+		{`for d in src .claude; do echo "{}" > "$d/settings.json"; done`, Escalate, "owlid.tamper"},
 		{`for a in x y; do for b in m .env; do cat "$a$b"; done; done`, Allow, "shell.read_only"}, // "x.env" is not .env
 		{`for a in x ''; do cat "$a.env"; done`, Deny, "secrets.shell_read"},                      // quoted items are followed: '' makes it .env
 	}

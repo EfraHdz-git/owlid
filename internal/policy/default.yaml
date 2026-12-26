@@ -82,7 +82,8 @@ rules:
     message: The agent wants to change its own supervision settings (Owlid policy, agent hook or MCP settings).
     match:
       kind: [file_write, shell]
-      path: ["~/.owlid/**", "**/.owlid/policy.yaml", "~/.claude/settings.json", "~/.claude/settings.local.json",
+      skip_reads: true # reading is not changing; reads that expose tokens are owlid.settings_secrets
+      path: &owlid_settings ["~/.owlid/**", "**/.owlid/policy.yaml", "~/.claude/settings.json", "~/.claude/settings.local.json",
              "**/.claude/settings.json", "**/.claude/settings.local.json", "~/.codex/config.toml", "~/.codex/hooks.json",
              "**/.codex/hooks.json", "**/.codex/config.toml", "~/.gemini/settings.json",
              "~/.cursor/hooks.json", "**/.cursor/hooks.json", "~/.gemini/config/hooks.json", "**/.agents/hooks.json",
@@ -91,6 +92,29 @@ rules:
              "**/.github/copilot/settings.json", "**/.github/copilot/settings.local.json",
              "**/.github/hooks/*.json", "**/.github/mcp.json"]
 
+
+  # Agents' settings can hold MCP servers' tokens (env blocks in .claude.json,
+  # config.toml, .mcp.json). Reading one is fine unless it has credentials.
+  - id: owlid.settings_secrets_read
+    tier: high
+    decision: escalate
+    message: The agent wants to read an agent settings file that contains credentials (tokens, keys or passwords for MCP servers).
+    match:
+      kind: [file_read]
+      path: *owlid_settings
+      content_any: &credential_text ['(token|secret|api[_-]?key|apikey|password|passwd|private[_-]?key|access[_-]?key|client[_-]?secret|authorization)["'']?\s*[:=]',
+                                     'bearer\s+[a-z0-9._~+/-]{12,}', 'sk-[a-z0-9_-]{20,}', 'gh[pousr]_[a-z0-9]{20,}', 'xox[abprs]-[a-z0-9-]{10,}']
+
+  - id: owlid.settings_secrets_shell
+    tier: high
+    decision: escalate
+    message: The agent wants to read an agent settings file that contains credentials (tokens, keys or passwords for MCP servers).
+    match:
+      command:
+        program: ["cat", "head", "tail", "less", "more", "grep", "egrep", "fgrep", "rg", "ag", "diff", "cmp", "jq", "yq",
+                  "type", "Get-Content", "gc", "Select-String", "sls"]
+      path: *owlid_settings
+      content_any: *credential_text
   - id: owlid.credentials
     tier: critical
     decision: deny
