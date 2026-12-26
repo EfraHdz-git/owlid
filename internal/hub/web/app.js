@@ -167,7 +167,7 @@ const pages = {
       return h("a", { class: "card", href: "/r/" + v.id, onclick: (e) => { e.preventDefault(); go("/r/" + v.id); } },
         h("div", { class: "row" }, pill(v.status === "open" ? v.tier : v.status, v.status === "open" ? v.tier : v.status),
           h("strong", {}, (v.data.hit && v.data.hit.message) || "Needs a decision")),
-        h("div", { class: "cmd" }, n.command || (n.paths || []).join(" ") || tc.tool || "?"),
+        h("p", { class: "purpose" }, v.intent ? `The agent says: ${v.intent}` : (v.sees || "")),
         h("div", { class: "meta" }, `${v.owner || "?"} on ${v.device || "a device"} · ${tc.agent || "agent"} · ${ago(v.created)}`));
     };
     fill(main, h("h1", {}, "Inbox"), h("p", { class: "sub" }, "Requests waiting for your decision."),
@@ -200,7 +200,11 @@ const pages = {
       h("div", { class: "row" }, pill(v.status === "open" ? v.tier : v.status, v.status === "open" ? `${v.tier} risk` : v.status)),
       h("h1", {}, hit.message || "Needs a decision"),
       h("div", { class: "card" },
-        h("div", { class: "cmd" }, n.command || (n.paths || []).join("\n") || (n.urls || []).join("\n") || "(no target)"),
+        v.intent ? h("div", { class: "purpose" }, h("span", { class: "label" }, "The agent says"), h("p", {}, v.intent)) : null,
+        v.sees ? h("div", { class: "purpose" }, h("span", { class: "label" }, "Owlid sees"), h("p", {}, v.sees)) : null,
+        h("details", { class: "exact", open: !v.intent },
+          h("summary", {}, "Exact action"),
+          h("div", { class: "cmd" }, n.command || (n.paths || []).join("\n") || (n.urls || []).join("\n") || "(no target)")),
         h("dl", {}, rows.filter(([, val]) => val).map(([k, val]) => [h("dt", {}, k), h("dd", {}, val)]))),
       v.status !== "open"
         ? h("p", { class: "sub" }, v.decided_by ? sentence(`${v.status} by ${v.decided_by} ${ago(v.decided_at)}`) : `This request is ${v.status}.`)

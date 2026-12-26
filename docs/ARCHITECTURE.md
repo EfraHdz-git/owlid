@@ -408,6 +408,8 @@ The one-time code for assistants is sent only through a channel the model cannot
 
 **High and critical approvals are verified by the device itself**: the decision must carry the approver's passkey assertion (challenge bound to the request, action and content shown), checked against the pinned, admin-signed team roster. A hub signature alone is not enough, so a compromised hub cannot approve them.
 
+**What approvers read.** Every surface leads with plain words: the agent's stated intent ("The agent says", from Claude Code's description of a command; the agent's claim, which a prompt injection could falsify) and Owlid's own summary of the action ("Owlid sees", built from the shell analysis: programs run and files written), then the rule's reason and risk, with the exact action shown in full on the approval page. Approving always applies to the exact action, never to the description.
+
 ### 9.1 Profiles and supervisor override
 
 Teams assign each developer a **profile**: a named policy pack such as `junior`, `senior` or `staff`. The model follows the supervisor override at a supermarket register: a cashier cannot void an item alone, a supervisor authorizes it with their own credentials after seeing the problem, the authorization covers that one void, and the receipt records who authorized it.

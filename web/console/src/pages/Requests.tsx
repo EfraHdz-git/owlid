@@ -3,6 +3,8 @@ import { useLoad } from "../App";
 import { ago, duration, viaLabel, type Req } from "../api";
 import { Drawer, Empty, ErrorNote, Fields, Pill, statusTone, tierTone, LinkButton } from "../ui";
 
+const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 3) + "..." : s);
+
 export function RequestsPage() {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
@@ -40,7 +42,10 @@ export function RequestsPage() {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id}>
-                  <td><button className="link mono" onClick={() => setSel(r)}>{r.action.length > 90 ? r.action.slice(0, 87) + "..." : r.action}</button></td>
+                  <td>
+                    <button className="link" onClick={() => setSel(r)}>{clip(r.intent || r.sees || r.action, 90)}</button>
+                    {(r.intent || r.sees) && <div className="count mono">{clip(r.action, 70)}</div>}
+                  </td>
                   <td><Pill tone={tierTone(r.tier)}>{r.tier}</Pill></td>
                   <td><Pill tone={statusTone(r.status)}>{r.status}</Pill></td>
                   <td className="nowrap">{r.owner}<div className="count">{r.device}</div></td>
@@ -55,7 +60,11 @@ export function RequestsPage() {
       <Drawer title="Request" open={!!sel} onClose={() => setSel(null)}>
         {sel && (
           <>
-            <p className="mono card" style={{ marginTop: 0 }}>{sel.action}</p>
+            <Fields rows={[
+              ["The agent says", sel.intent ?? ""],
+              ["Owlid sees", sel.sees ?? ""],
+            ]} />
+            <p className="mono card">{sel.action}</p>
             <Fields rows={[
               ["Status", <Pill tone={statusTone(sel.status)}>{sel.status}</Pill>],
               ["Risk", <Pill tone={tierTone(sel.tier)}>{sel.tier}</Pill>],

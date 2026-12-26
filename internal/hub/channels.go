@@ -183,8 +183,13 @@ func (s *Server) chatRequest(ctx context.Context, req *Request, owner, device, r
 	if tierRank[req.Tier] >= tierRank["high"] {
 		tone = "attention"
 	}
+	intent, sees := plainWords(req.Data)
+	facts := [][2]string{{"Owlid sees", sees}, {"Requester", owner}, {"Machine", device}, {"Risk", req.Tier}, {"Rule", rule}}
+	if intent != "" {
+		facts = append([][2]string{{"The agent says", intent}}, facts...)
+	}
 	m := chatMsg{Title: "Approval needed: " + message, Tone: tone, Text: leadNote(req),
-		Facts: [][2]string{{"Requester", owner}, {"Machine", device}, {"Risk", req.Tier}, {"Rule", rule}},
+		Facts: facts,
 		Code:  action, Link: s.cfg.URL + "/r/" + req.ID, LinkLabel: "Open to decide"}
 	if qs := questionsOf(req); len(qs) > 0 {
 		m.Title, m.Code, m.LinkLabel = owner+"'s agent is asking", "", "Open to answer"

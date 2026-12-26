@@ -43,6 +43,8 @@ export interface Req {
   rule: string;
   message: string;
   action: string;
+  intent?: string; // what the agent says it is doing (its claim)
+  sees?: string; // what Owlid sees the action do
   tool: string;
   agent: string;
   project: string;

@@ -118,3 +118,11 @@ body.auth main { max-width: none; padding: 0; }
   .auth-lede, .auth-points, .auth-eye { display: none; }
   .auth-form { padding: 32px 20px; }
 }
+
+/* Plain words above the exact action: the agent's claim and Owlid's view. */
+.purpose { margin: 8px 0; }
+.purpose .label { display: block; font-size: 12px; text-transform: none; color: var(--muted, #9aa4b2); margin-bottom: 2px; }
+.purpose p { margin: 0; font-size: 16px; line-height: 1.4; }
+.card > p.purpose { color: var(--muted, #9aa4b2); font-size: 14px; }
+details.exact { margin-top: 10px; }
+details.exact summary { cursor: pointer; font-size: 13px; color: var(--muted, #9aa4b2); }

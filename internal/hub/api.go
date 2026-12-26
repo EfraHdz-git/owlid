@@ -15,6 +15,7 @@ import (
 	"github.com/go-webauthn/webauthn/webauthn"
 
 	"github.com/EfraHdz-git/owlid/internal/approval"
+	"github.com/EfraHdz-git/owlid/internal/notify"
 )
 
 // requestView is a request as the browser sees it.
@@ -26,10 +27,25 @@ type requestView struct {
 	Device    string   `json:"device"`
 	CanDecide bool     `json:"can_decide"`
 	Why       string   `json:"why,omitempty"` // why the viewer cannot decide
+	// Intent is what the agent says it is doing (its claim); Sees is what
+	// Owlid sees the action do. Both in plain words, above the exact action.
+	Intent string `json:"intent,omitempty"`
+	Sees   string `json:"sees,omitempty"`
+}
+
+// plainWords returns the agent's stated intent and Owlid's own summary of
+// a stored request.
+func plainWords(data []byte) (intent, sees string) {
+	var ar approval.Request
+	if json.Unmarshal(data, &ar) != nil {
+		return "", ""
+	}
+	return ar.ToolCall.Intent, notify.Action(ar.ToolCall)
 }
 
 func (s *Server) view(r *http.Request, u *User, req *Request) requestView {
 	v := requestView{Request: req}
+	v.Intent, v.Sees = plainWords(req.Data)
 	if need, by := s.quorumStatus(r.Context(), req); need > 1 {
 		v.Quorum, v.Approvals = need, by
 	}

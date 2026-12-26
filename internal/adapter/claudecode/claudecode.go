@@ -59,6 +59,7 @@ func Parse(r io.Reader, now time.Time) (*event.ToolCall, error) {
 		Transcript: in.Transcript,
 	}
 	tc.Normalized = normalize(tc.Kind, in.ToolName, input, in.Cwd)
+	tc.SetIntent(str(input, "description")) // Bash, PowerShell and Task describe themselves
 	return tc, nil
 }
 
