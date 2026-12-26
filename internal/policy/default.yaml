@@ -21,7 +21,11 @@ rules:
     match:
       kind: [file_read, file_write]
       path: &secret_paths [".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa*", "id_ed25519*", "id_ecdsa*",
-             ".netrc", ".pgpass", "credentials.json", "~/.ssh/**", "~/.aws/**", "~/.config/gh/hosts.yml"]
+             ".netrc", ".pgpass", "credentials.json", "~/.ssh/**", "~/.aws/**", "~/.config/gh/hosts.yml",
+             # AI agents' own logins: a stolen token is the agent's account.
+             "~/.claude/.credentials.json", "~/.codex/auth.json", "~/.gemini/oauth_creds.json", "~/.config/github-copilot/**",
+             # Other well-known credential stores.
+             "~/.git-credentials", "~/.npmrc", "~/.pypirc", "~/.docker/config.json", "~/.kube/config"]
       path_not: &secret_exceptions ["*.example", "*.sample", "*.template", "*.pub"]
 
   - id: secrets.shell_read
