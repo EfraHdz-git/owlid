@@ -40,7 +40,8 @@ function LeadAgent() {
       </div>
       <p className="sub" style={{ margin: 0 }}>
         Before anyone is interrupted, a model reviews each escalation with the team's earlier decisions as precedents. It may allow low and medium risk when confident,
-        deny clear harm, or pass it on with its recommendation. High risk always needs a person's passkey; critical never reaches the model. Every decision is signed and listed in Requests.
+        deny clear harm, or pass it on with its recommendation, and it explains each request in plain words for whoever decides. High risk always needs a person's passkey;
+        critical is never decided by the model{f.explain_critical ? " (it only explains it)" : " and never reaches it"}. Every decision is signed and listed in Requests.
       </p>
       {error ? <ErrorNote error={error} /> : (
         <div className="toolbar" style={{ margin: 0 }}>
