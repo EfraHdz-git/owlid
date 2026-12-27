@@ -51,6 +51,16 @@ func (m Multi) Test(ctx context.Context) error {
 	return m.each(func(c Channel) error { return c.Test(ctx) })
 }
 
+// Has reports whether a channel with that name is configured.
+func (m Multi) Has(name string) bool {
+	for _, c := range m {
+		if c.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
 // Names lists the channel names, for status output.
 func (m Multi) Names() string {
 	names := make([]string, len(m))

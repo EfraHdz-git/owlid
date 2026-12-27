@@ -261,7 +261,10 @@ func enableNotifier(ctx context.Context, d *daemon.Daemon, dir string, store *au
 	}
 	d.SetPresence(presence.System(), cfg.Away())
 	d.SetPromptIdle(cfg.Prompt())
-	channels := buildChannels(cfg, d.Machine(), dir)
+	channels := buildChannels(cfg, d.Machine(), dir, true)
+	if cfg.WhatsApp != nil && !channels.Has("whatsapp") {
+		log.Info("WhatsApp from this machine is off while it is linked to a hub: the hub sends it, with the lead agent's explanation")
+	}
 	if h, ok := hubChannel(ctx, d, dir, store, log); ok {
 		channels = append(channels, h)
 	}
@@ -285,14 +288,23 @@ func enableNotifier(ctx context.Context, d *daemon.Daemon, dir string, store *au
 	log.Info("remote approvals enabled", "notifiers", channels.Names(), "hold", cfg.Hold())
 }
 
-func buildChannels(cfg *config.Config, machine, dir string) notify.Multi {
+// buildChannels returns the notifiers config.yaml sets up. With daemon
+// set, WhatsApp is left out while this machine is linked to a hub: the
+// hub sends it to the people who may decide, with the lead agent's plain
+// explanation, so the device would only send a second, plainer copy.
+func buildChannels(cfg *config.Config, machine, dir string, daemon bool) notify.Multi {
 	var m notify.Multi
 	if cfg.Ntfy != nil {
 		m = append(m, notify.Named{Name: "ntfy", Channel: notify.NewNtfy(*cfg.Ntfy, machine)})
 	}
 	if cfg.WhatsApp != nil {
+		link, err := hubclient.Load(dir)
+		linked := err == nil && link != nil && link.URL != ""
+		if daemon && linked {
+			return m
+		}
 		wa := notify.NewWhatsApp(*cfg.WhatsApp, machine)
-		if link, err := hubclient.Load(dir); err == nil && link != nil && link.URL != "" {
+		if linked {
 			base := strings.TrimRight(link.URL, "/")
 			wa.ReviewURL = func(id string) string { return base + "/r/" + id }
 		}
