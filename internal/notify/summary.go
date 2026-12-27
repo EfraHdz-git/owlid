@@ -56,6 +56,26 @@ func baseVerb(action string) string {
 	return strings.ToLower(action[:1]) + action[1:]
 }
 
+// PhoneExplained is PhoneLine when Owlid's assistant (the lead agent)
+// explained the request in plain words: who needs the person's OK, the
+// risk level, the explanation, and how to decide.
+func PhoneExplained(r approval.Request, machine, explain, decide string) string {
+	tc := r.ToolCall
+	where := filepath.Base(filepath.FromSlash(tc.Cwd))
+	if where == "." || where == "" || where == "/" {
+		where = machine
+	}
+	tier := string(r.Hit.Tier)
+	if tier == "" {
+		tier = "medium"
+	}
+	line := fmt.Sprintf("%s in %s needs your OK (%s risk). %s", agentName(tc.Agent), where, tier, explain)
+	if decide != "" {
+		line += " " + decide
+	}
+	return Redact(strings.Join(strings.Fields(line), " "))
+}
+
 // plainReason turns a rule's message into the end of "Critical risk: ...":
 // no closing period, no "a human must approve" (that is what the message
 // is), and a lowercase first word.

@@ -167,7 +167,7 @@ const pages = {
       return h("a", { class: "card", href: "/r/" + v.id, onclick: (e) => { e.preventDefault(); go("/r/" + v.id); } },
         h("div", { class: "row" }, pill(v.status === "open" ? v.tier : v.status, v.status === "open" ? v.tier : v.status),
           h("strong", {}, (v.data.hit && v.data.hit.message) || "Needs a decision")),
-        h("p", { class: "purpose" }, v.intent ? `The agent says: ${v.intent}` : (v.sees || "")),
+        h("p", { class: "purpose" }, v.explain || (v.intent ? `The agent says: ${v.intent}` : (v.sees || ""))),
         h("div", { class: "meta" }, `${v.owner || "?"} on ${v.device || "a device"} · ${tc.agent || "agent"} · ${ago(v.created)}`));
     };
     fill(main, h("h1", {}, "Inbox"), h("p", { class: "sub" }, "Requests waiting for your decision."),
@@ -200,6 +200,7 @@ const pages = {
       h("div", { class: "row" }, pill(v.status === "open" ? v.tier : v.status, v.status === "open" ? `${v.tier} risk` : v.status)),
       h("h1", {}, hit.message || "Needs a decision"),
       h("div", { class: "card" },
+        v.explain ? h("div", { class: "purpose" }, h("span", { class: "label" }, "Owlid's assistant explains"), h("p", {}, v.explain)) : null,
         v.intent ? h("div", { class: "purpose" }, h("span", { class: "label" }, "The agent says"), h("p", {}, v.intent)) : null,
         v.sees ? h("div", { class: "purpose" }, h("span", { class: "label" }, "Owlid sees"), h("p", {}, v.sees)) : null,
         h("details", { class: "exact", open: !v.intent },

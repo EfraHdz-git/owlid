@@ -38,6 +38,12 @@ type LeadSettings struct {
 	// judges the action against it. Off unless an admin turns it on;
 	// everyone can see the setting in the console.
 	TaskContext bool `json:"task_context"`
+	// ExplainCritical lets the lead agent explain critical requests in plain
+	// words for the person deciding. It never decides them: the call has no
+	// decision, and Owlid's own risk line is always shown next to it. Off
+	// unless an admin turns it on (critical actions otherwise never reach a
+	// model).
+	ExplainCritical bool `json:"explain_critical,omitempty"`
 	// MaxPerHour caps automatic allows per agent session per hour (0: 30):
 	// a fooled lead agent cannot act at machine speed.
 	MaxPerHour int `json:"max_per_hour,omitempty"`
@@ -116,24 +122,32 @@ func (s *Server) leadJudge(ctx context.Context, model string) lead.Judge {
 // agent settled the request (then nobody is interrupted).
 func (s *Server) triage(ctx context.Context, req *Request) bool {
 	ls := s.store.LeadSettings(ctx)
-	if !ls.Enabled || req.Tier == string(event.TierCritical) {
+	if !ls.Enabled {
 		return false
 	}
 	var ar approval.Request
 	_ = json.Unmarshal(req.Data, &ar)
 	in := lead.Input{Agent: string(ar.ToolCall.Agent), Tool: ar.ToolCall.Tool, Kind: string(ar.ToolCall.Kind),
 		Action: rawAction(ar), Rule: ar.Hit.RuleID, Tier: req.Tier, Reason: ar.Hit.Message}
+	if ar.ToolCall.Intent != "" {
+		in.Action += "\n(the agent describes it as: " + ar.ToolCall.Intent + ")"
+	}
 	if ls.TaskContext {
 		in.Task = ar.Task
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	if req.Tier == string(event.TierCritical) {
+		s.explainOnly(ctx, req, in, ls) // critical: a person always decides
+		return false
+	}
 	if qs := ar.ToolCall.Normalized.Questions; len(qs) > 0 {
 		return s.triageQuestion(ctx, req, in, qs, ls)
 	}
 	// Every decided request is in the past: no leakage on a live hub.
 	v := s.leadJudge(ctx, ls.Model).Decide(ctx, in, s.precedents(ctx, ar, time.Now().Add(time.Second)))
 	_ = s.store.SetLead(ctx, req.ID, v)
+	s.refreshLead(ctx, req)
 	s.log.Info("lead agent", "id", req.ID, "decision", v.Decision, "confidence", v.Confidence, "err", v.Error, "ms", v.LatencyMS)
 	switch {
 	case v.Error != "":
@@ -148,6 +162,43 @@ func (s *Server) triage(ctx context.Context, req *Request) bool {
 		return s.leadDecide(ctx, req, true, v) == nil
 	}
 	return false
+}
+
+// explainOnly asks the lead agent to explain a critical request in plain
+// words, when the company turned that on. Nothing is decided.
+func (s *Server) explainOnly(ctx context.Context, req *Request, in lead.Input, ls LeadSettings) {
+	if !ls.ExplainCritical {
+		return
+	}
+	ex, ok := s.leadJudge(ctx, ls.Model).(lead.Explainer)
+	if !ok {
+		return
+	}
+	v := ex.Explain(ctx, in)
+	v.Decision = "" // never a decision, whatever came back
+	_ = s.store.SetLead(ctx, req.ID, v)
+	s.refreshLead(ctx, req)
+	s.log.Info("lead agent explained a critical request", "id", req.ID, "err", v.Error, "ms", v.LatencyMS)
+}
+
+// refreshLead loads the verdict just stored into req: the approvers'
+// notifications, sent next, carry its explanation.
+func (s *Server) refreshLead(ctx context.Context, req *Request) {
+	if fresh, err := s.store.Request(ctx, req.ID); err == nil {
+		req.Lead = fresh.Lead
+	}
+}
+
+// leadExplain is the lead agent's plain-words explanation of a request.
+func leadExplain(req *Request) string {
+	if len(req.Lead) == 0 {
+		return ""
+	}
+	var v lead.Verdict
+	if json.Unmarshal(req.Lead, &v) != nil || v.Error != "" {
+		return ""
+	}
+	return v.Explain
 }
 
 // precedents are the team's earlier human decisions on similar actions.

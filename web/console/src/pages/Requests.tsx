@@ -43,7 +43,7 @@ export function RequestsPage() {
               {rows.map((r) => (
                 <tr key={r.id}>
                   <td>
-                    <button className="link" onClick={() => setSel(r)}>{clip(r.intent || r.sees || r.action, 90)}</button>
+                    <button className="link" onClick={() => setSel(r)}>{clip(r.explain || r.intent || r.sees || r.action, 90)}</button>
                     {(r.intent || r.sees) && <div className="count mono">{clip(r.action, 70)}</div>}
                   </td>
                   <td><Pill tone={tierTone(r.tier)}>{r.tier}</Pill></td>
@@ -61,6 +61,7 @@ export function RequestsPage() {
         {sel && (
           <>
             <Fields rows={[
+              ["Owlid's assistant", sel.explain ?? ""],
               ["The agent says", sel.intent ?? ""],
               ["Owlid sees", sel.sees ?? ""],
             ]} />
@@ -70,7 +71,7 @@ export function RequestsPage() {
               ["Risk", <Pill tone={tierTone(sel.tier)}>{sel.tier}</Pill>],
               ["Why", sel.message],
               ["Rule", sel.rule],
-              ["Lead agent", sel.lead && !sel.lead.error ? `${sel.lead.decision} (${Math.round(sel.lead.confidence * 100)}%): ${sel.lead.reason}` : ""],
+              ["Lead agent", sel.lead && !sel.lead.error && sel.lead.decision ? `${sel.lead.decision} (${Math.round(sel.lead.confidence * 100)}%): ${sel.lead.reason}` : ""],
               ["Approvers", (sel.approvers ?? []).join(", ") || "the owner"],
               ["Requested by", `${sel.owner} on ${sel.device}`],
               ["Agent", `${sel.agent} · ${sel.tool}`],
