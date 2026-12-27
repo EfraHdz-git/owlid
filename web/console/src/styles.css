@@ -120,6 +120,8 @@ dt { color: var(--muted); font-weight: 700; } dd { margin: 0; overflow-wrap: any
 .form { display: grid; gap: 14px; }
 .form label { display: grid; gap: 4px; color: var(--text); font-weight: 700; font-size: 14px; }
 .form input, .form select { width: 100%; }
+/* Checkboxes and radios keep their own size next to their label. */
+input[type=checkbox], input[type=radio], .form input[type=checkbox], .form input[type=radio] { width: auto; min-height: 0; padding: 0; flex: none; margin: 0; }
 .switch { position: relative; width: 36px; height: 20px; min-height: 0; padding: 0; border-radius: 10px; background: var(--line-strong); border: none; flex: none; }
 .switch span { position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left .15s; }
 .switch.on { background: var(--link); }
