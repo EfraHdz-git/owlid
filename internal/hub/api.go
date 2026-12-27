@@ -31,6 +31,9 @@ type requestView struct {
 	// Owlid sees the action do. Both in plain words, above the exact action.
 	Intent string `json:"intent,omitempty"`
 	Sees   string `json:"sees,omitempty"`
+	// Explain is Owlid's assistant (the lead agent) on the request, in plain
+	// words, when it explained it.
+	Explain string `json:"explain,omitempty"`
 }
 
 // plainWords returns the agent's stated intent and Owlid's own summary of
@@ -46,6 +49,7 @@ func plainWords(data []byte) (intent, sees string) {
 func (s *Server) view(r *http.Request, u *User, req *Request) requestView {
 	v := requestView{Request: req}
 	v.Intent, v.Sees = plainWords(req.Data)
+	v.Explain = leadExplain(req)
 	if need, by := s.quorumStatus(r.Context(), req); need > 1 {
 		v.Quorum, v.Approvals = need, by
 	}

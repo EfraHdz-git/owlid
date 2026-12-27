@@ -68,3 +68,13 @@ func TestPhoneLine(t *testing.T) {
 		t.Errorf("jargon in the phone line: %q", got)
 	}
 }
+
+func TestPhoneExplained(t *testing.T) {
+	r := approval.Request{ID: "x", ToolCall: event.ToolCall{Agent: event.AgentClaudeCode, Cwd: "C:/r/TradeLab"},
+		Hit: policy.Hit{Tier: event.TierCritical}}
+	got := PhoneExplained(r, "laptop", "You asked it to tighten merge approvals; it is editing the rules for credential files.", "Open to decide: https://hub/r/x")
+	want := "Claude Code in TradeLab needs your OK (critical risk). You asked it to tighten merge approvals; it is editing the rules for credential files. Open to decide: https://hub/r/x"
+	if got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}

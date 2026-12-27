@@ -149,7 +149,7 @@ func (s *Server) notifyPeople(ctx context.Context, req *Request, skip map[string
 			}
 		}
 		if !question && wa != nil && b != nil && b.TemplateQuick != "" && b.TemplateReview != "" {
-			err := wa.send(ctx, s.approvalTemplate(u, req, who, notify.PhoneLine(ar, device, "")))
+			err := wa.send(ctx, s.approvalTemplate(u, req, who, phoneText(ar, req, device, "")))
 			if err == nil {
 				continue
 			}
@@ -158,7 +158,7 @@ func (s *Server) notifyPeople(ctx context.Context, req *Request, skip map[string
 		}
 		cfg := *s.cfg.WhatsApp
 		cfg.To = []string{u.Phone}
-		title, summary := "Owlid approval needed ("+req.Tier+")", reminderNote(req)+notify.PhoneLine(ar, device, "Open to decide: "+s.cfg.URL+"/r/"+req.ID)
+		title, summary := "Owlid approval needed ("+req.Tier+")", reminderNote(req)+phoneText(ar, req, device, "Open to decide: "+s.cfg.URL+"/r/"+req.ID)
 		if question {
 			title, summary = "Owlid: your agent is asking", reminderNote(req)+who+": "+templateParam(numbered(questionsOf(req)), 600)+" Answer it: "+s.cfg.URL+"/r/"+req.ID
 		}
@@ -193,6 +193,15 @@ func (s *Server) approvalTemplate(u *User, req *Request, who, action string) map
 	}
 	return map[string]any{"to": u.Phone, "type": "template",
 		"template": map[string]any{"name": name, "language": map[string]string{"code": lang}, "components": comps}}
+}
+
+// phoneText is a request for a phone: the lead agent's plain explanation
+// when it gave one, otherwise Owlid's own plain line.
+func phoneText(ar approval.Request, req *Request, device, decide string) string {
+	if ex := leadExplain(req); ex != "" {
+		return notify.PhoneExplained(ar, device, ex, decide)
+	}
+	return notify.PhoneLine(ar, device, decide)
 }
 
 func (s *Server) deviceName(ctx context.Context, req *Request) string {

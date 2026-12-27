@@ -45,6 +45,7 @@ export interface Req {
   action: string;
   intent?: string; // what the agent says it is doing (its claim)
   sees?: string; // what Owlid sees the action do
+  explain?: string; // Owlid's assistant (the lead agent), in plain words
   tool: string;
   agent: string;
   project: string;
@@ -122,7 +123,7 @@ export interface Bundle {
 
 export interface Bundles { bundles: Bundle[]; can_manage: boolean; agents: string[] }
 
-export interface LeadSettings { enabled: boolean; model: string; threshold: number; task_context: boolean; max_per_hour?: number; canaries?: string }
+export interface LeadSettings { enabled: boolean; model: string; threshold: number; task_context: boolean; explain_critical?: boolean; max_per_hour?: number; canaries?: string }
 export interface Canary { at: string; command: string; rule: string; tier: string; decision: string; confidence: number; reason: string; model: string; failed: boolean }
 export interface LeadWeek { triaged: number; allowed: number; denied: number; deferred: number; errors: number; decided: number; overruled: number; reviewed: number; disputed: number; models: string[] | null }
 export interface LeadStatus { settings: LeadSettings; prompt: string; week: LeadWeek; canaries: Canary[]; killed: { at: string; command: string; model: string; confidence: number; reason: string } | null }

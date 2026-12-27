@@ -188,7 +188,11 @@ func (s *Server) chatRequest(ctx context.Context, req *Request, owner, device, r
 	if intent != "" {
 		facts = append([][2]string{{"The agent says", intent}}, facts...)
 	}
-	m := chatMsg{Title: "Approval needed: " + message, Tone: tone, Text: leadNote(req),
+	text := leadNote(req)
+	if ex := leadExplain(req); ex != "" {
+		text = "Owlid's assistant: " + ex
+	}
+	m := chatMsg{Title: "Approval needed: " + message, Tone: tone, Text: text,
 		Facts: facts,
 		Code:  action, Link: s.cfg.URL + "/r/" + req.ID, LinkLabel: "Open to decide"}
 	if qs := questionsOf(req); len(qs) > 0 {

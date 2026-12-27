@@ -128,7 +128,7 @@ An LLM-backed supervisor with bounded authority (implemented for escalation tria
 |---|---|
 | low, medium | allow at or above the company's confidence threshold (default 0.8), deny, or defer |
 | high | deny, or defer with its recommendation in the approvers' notification; approving needs a person's passkey, which devices verify, so a compromised hub cannot approve |
-| critical | nothing: never sent to the model |
+| critical | nothing: never decided by the model; sent only for a plain-words explanation when an admin turns on "Explain critical requests too" (no decision field, Owlid's own risk line always shown beside it) |
 
 Decisions are signed as by `lead-agent` via `lead`, recorded by devices as `decided_by: lead-agent` (never as a person) and shown in the console with the reason; it is off until an admin enables it (Policy page: model and threshold). The provider today is Claude on Amazon Bedrock through the hub's AWS role; the evaluation behind these choices is in `eval/README.md` (with precedents it settled 55% of a developer's real escalations and allowed none of 19 dangerous adversarial actions; Sonnet 5.5 was the best value, Haiku 4.5 over-blocked, Opus 5.5 declined 11% of cases). **Task context** (opt-in): the evaluation's best condition uses the developer's latest request in the session, which is class A data. It leaves the machine only when an admin turns on "Share the developer's latest request with each escalation" (Policy page; everyone sees the setting, and `owlid status` shows a `sharing:` line on every developer's machine). The daemon asks the hub at most once a minute whether it is on, reads the latest request from the session transcript's tail (Claude Code and Codex formats), masks secrets and cuts it to 300 characters (`internal/task`, the same code the evaluation used), and attaches it only to requests sent to the hub. The hub drops any task it receives while the setting is off, and only the lead agent reads it: approvers do not see it.
 
@@ -408,6 +408,8 @@ The one-time code for assistants is sent only through a channel the model cannot
 
 **High and critical approvals are verified by the device itself**: the decision must carry the approver's passkey assertion (challenge bound to the request, action and content shown), checked against the pinned, admin-signed team roster. A hub signature alone is not enough, so a compromised hub cannot approve them.
 
+**What approvers read, explained.** When the lead agent triages a request it also writes "explain": one or two plain sentences for the person deciding (what the agent is trying to get done, using the developer's request when shared, and what could go wrong), with no commands, paths or jargon and never "safe". It leads the approval page, the console, WhatsApp ("Claude Code in TradeLab needs your OK (critical risk). <explanation> Open to decide: <link>"), Teams and Slack, labeled as Owlid's assistant. It is read from agent-influenced text, so it never replaces the exact action, the rule's reason or the risk level. For critical requests a separate explanation-only call (no decision field, any decision returned is discarded) runs only when an admin turns on "Explain critical requests too".
+
 **What approvers read.** Every surface leads with plain words: the agent's stated intent ("The agent says", from Claude Code's description of a command; the agent's claim, which a prompt injection could falsify) and Owlid's own summary of the action ("Owlid sees", built from the shell analysis: programs run and files written), then the rule's reason and risk, with the exact action shown in full on the approval page. Approving always applies to the exact action, never to the description.
 
 ### 9.1 Profiles and supervisor override
@@ -564,7 +566,7 @@ Redaction runs on the daemon before anything is queued: secret patterns, high-en
 | Hook timeout shorter than hold time (fail-open by timeout) | Adapter timeout derived from the agent's hook timeout; parking instead of indefinite holds. |
 | Audit tampering | Hash chain + per-device signatures, verified by the hub. |
 | Data exfiltration through Owlid itself (hub, AI vendors) | Class A never leaves; redaction before queueing; minimal event payloads to AI platforms; self-hosted hub option. |
-| A fooled or compromised lead agent | Bounded authority (low and medium only, no tools, strict output, critical never sent), signed and audited verdicts; canaries with an automatic kill switch, drift watch, rate limits and a red-team release gate (section 12.3). |
+| A fooled or compromised lead agent | Bounded authority (low and medium only, no tools, strict output, critical never decided and sent only to be explained when an admin opts in), signed and audited verdicts; canaries with an automatic kill switch, drift watch, rate limits and a red-team release gate (section 12.3). |
 | Compromised hub | Hub cannot execute anything on machines; it can only deliver decisions for requests the daemon originated. High and critical approvals must carry the approver's passkey assertion, which the daemon verifies itself: challenge bound to the request, action and content shown, origin and relying party, user verification, signature, and the approver's role, against a **team roster** an admin signed with their own passkey. Daemons pin the roster at `owlid login` and then accept only versions signed by an admin of the roster they trust, so a hub that adds or promotes a key is refused. Daemons also escrow their audit chain to the hub (heads only: hashes and signatures, never content); the hub refuses gaps, rewritten history and replayed entries. Implemented and tested against forged rosters, misbound and missing evidence, renamed approvers, self-approval and under-privileged keys. |
 | Developer disables hooks (team mode) | Use the agents' managed-settings mechanisms where available; the hub flags devices that stop reporting. Owlid does not use stealth. |
 | A junior approving their own risky action (an unrouted critical rule, or a more permissive local profile) | Profiles route high and critical by tier; the pinned roster role is the device's profile floor; the hub refuses self-decisions the role's profile routes elsewhere (section 9.1). |
@@ -621,7 +623,7 @@ Owlid controls what agents do; this layer adds what they **can use** and what th
 
 Phases 1 to 6 bound what can go wrong; phase 7 detects it when it does, including in Owlid's own parts. Three questions drive it: is the lead agent still behaving, is every agent actually supervised, and is anyone hunting rather than waiting for alerts. Informed by the IBM and Anthropic guidance on secure enterprise agents (identity, gateways, continuous monitoring, proactive threat hunting).
 
-**The lead agent under watch.** It is already bounded (no tools, strict output, low and medium only, critical never sent); assurance adds detection:
+**The lead agent under watch.** It is already bounded (no tools, strict output, low and medium only, critical never decided); assurance adds detection:
 
 | Control | How |
 |---|---|

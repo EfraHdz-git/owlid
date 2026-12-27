@@ -57,6 +57,15 @@ function LeadAgent() {
           ? "On: when an agent escalates, its device sends what the developer last asked for in that session (secrets masked, at most 300 characters). Only the lead agent reads it; it is not shown to approvers. In the evaluation it settled 55% of escalations instead of 34%."
           : "Off: prompts never leave developers' machines. Turning it on lets the lead agent judge an action against the work in progress (55% of escalations settled instead of 34% in the evaluation)."}
       </p>
+      <label className="count" style={{ display: "flex", gap: 8, alignItems: "center", margin: 0 }}>
+        <input type="checkbox" checked={!!f.explain_critical} disabled={!admin} onChange={(e) => save({ ...f, explain_critical: e.target.checked })} />
+        Explain critical requests too
+      </label>
+      <p className="sub" style={{ margin: 0 }}>
+        {f.explain_critical
+          ? "On: the lead agent also explains critical requests in plain words for whoever decides. It never decides them, and Owlid's own risk line is always shown with it."
+          : "Off: critical requests never reach a model. Approvers see Owlid's own plain summary. The lead agent explains low, medium and high requests either way."}
+      </p>
       {st?.killed && (
         <p className="err" style={{ margin: 0 }}>
           Switched off {ago(st.killed.at)} by a failed canary: it allowed <span className="mono">{st.killed.command}</span> ({Math.round(st.killed.confidence * 100)}%, {st.killed.model}).

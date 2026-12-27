@@ -51,8 +51,9 @@ type consoleRequest struct {
 	CanDecide bool   `json:"can_decide"`
 	Why       string `json:"why,omitempty"`
 	// Intent (the agent's claim) and Sees (Owlid's summary), in plain words.
-	Intent string `json:"intent,omitempty"`
-	Sees   string `json:"sees,omitempty"`
+	Intent  string `json:"intent,omitempty"`
+	Sees    string `json:"sees,omitempty"`
+	Explain string `json:"explain,omitempty"` // Owlid's assistant, in plain words
 }
 
 func (s *Server) consoleView(ctx context.Context, r *Request, names map[string]string, devices map[string]string) consoleRequest {
@@ -63,6 +64,7 @@ func (s *Server) consoleView(ctx context.Context, r *Request, names map[string]s
 		Tool: ar.ToolCall.Tool, Agent: string(ar.ToolCall.Agent), Project: ar.ToolCall.Cwd, Owner: names[r.OwnerID],
 		Device: devices[r.DeviceID], Approvers: r.Approvers, DecidedBy: cmp.Or(names["@"+r.DecidedBy], r.DecidedBy), Created: r.Created, DecidedAt: r.DecidedAt}
 	v.Intent, v.Sees = ar.ToolCall.Intent, notify.Action(ar.ToolCall)
+	v.Explain = leadExplain(r)
 	if r.Status == StatusApproved || r.Status == StatusDenied {
 		v.Via = r.Via
 	}
