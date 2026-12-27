@@ -84,9 +84,15 @@ func TestWhatsAppTemplatePayload(t *testing.T) {
 			t.Errorf("summary contains %q: %q", bad, summary)
 		}
 	}
-	for _, want := range []string{"payments", "database.client", "owlid approve req42", "laptop"} {
+	for _, want := range []string{"payments", "owlid approve req42", "laptop", "High risk: no rule covers this action"} {
 		if !strings.Contains(summary, want) {
 			t.Errorf("summary missing %q: %q", want, summary)
+		}
+	}
+	// Plain words for a phone: no raw command and no rule names.
+	for _, bad := range []string{"drop table", "database.client", "psql -c"} {
+		if strings.Contains(summary, bad) {
+			t.Errorf("summary has %q: %q", bad, summary)
 		}
 	}
 }

@@ -149,7 +149,7 @@ func (s *Server) notifyPeople(ctx context.Context, req *Request, skip map[string
 			}
 		}
 		if !question && wa != nil && b != nil && b.TemplateQuick != "" && b.TemplateReview != "" {
-			err := wa.send(ctx, s.approvalTemplate(u, req, who, action))
+			err := wa.send(ctx, s.approvalTemplate(u, req, who, notify.PhoneLine(ar, device, "")))
 			if err == nil {
 				continue
 			}
@@ -158,7 +158,7 @@ func (s *Server) notifyPeople(ctx context.Context, req *Request, skip map[string
 		}
 		cfg := *s.cfg.WhatsApp
 		cfg.To = []string{u.Phone}
-		title, summary := "Owlid approval needed ("+req.Tier+")", reminderNote(req)+notify.DescribeLine(ar, device)+". Review and decide: "+s.cfg.URL+"/r/"+req.ID
+		title, summary := "Owlid approval needed ("+req.Tier+")", reminderNote(req)+notify.PhoneLine(ar, device, "Open to decide: "+s.cfg.URL+"/r/"+req.ID)
 		if question {
 			title, summary = "Owlid: your agent is asking", reminderNote(req)+who+": "+templateParam(numbered(questionsOf(req)), 600)+" Answer it: "+s.cfg.URL+"/r/"+req.ID
 		}

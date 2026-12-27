@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/EfraHdz-git/owlid/internal/approval"
 	"github.com/EfraHdz-git/owlid/internal/event"
 	"github.com/EfraHdz-git/owlid/internal/policy"
 )
@@ -13,6 +14,66 @@ import (
 // Plain words for people deciding a request: what the agent says it is
 // doing (its own claim), and what Owlid sees the action do. Neither
 // replaces the exact action, which approval screens keep visible.
+
+// PhoneLine is a request as one short, plain line for a phone (WhatsApp,
+// whose template parameters must be a single line): who wants to do what,
+// the risk and why it needs a person, and how to decide. No command, rule names or ids:
+// the review page shows those. decide is the closing instruction ("Open
+// to decide: <link>").
+func PhoneLine(r approval.Request, machine, decide string) string {
+	tc := r.ToolCall
+	where := filepath.Base(filepath.FromSlash(tc.Cwd))
+	if where == "." || where == "" || where == "/" {
+		where = machine
+	}
+	what := "wants to " + baseVerb(Action(tc)) // Owlid's own words: "wants to run curl and grep"
+	if tc.Intent != "" {
+		what = "wants to: " + strings.TrimSuffix(tc.Intent, ".") // the agent's words, as it wrote them
+	}
+	tier := string(r.Hit.Tier)
+	if tier == "" {
+		tier = "medium"
+	}
+	line := fmt.Sprintf("%s in %s %s. %s risk: %s.",
+		agentName(tc.Agent), where, what, strings.ToUpper(tier[:1])+tier[1:], plainReason(r.Hit.Message))
+	if decide != "" {
+		line += " " + decide
+	}
+	return Redact(strings.Join(strings.Fields(line), " "))
+}
+
+func upper(r rune) bool { return r >= 'A' && r <= 'Z' }
+
+// baseVerb turns Owlid's summary ("Runs curl; writes no files") into what
+// follows "wants to" ("run curl; writes no files").
+func baseVerb(action string) string {
+	for third, base := range map[string]string{"Runs ": "run ", "Changes ": "change ", "Reads ": "read ", "Fetches ": "fetch ",
+		"Uses ": "use ", "Starts ": "start ", "Asks ": "ask "} {
+		if rest, ok := strings.CutPrefix(action, third); ok {
+			return base + rest
+		}
+	}
+	return strings.ToLower(action[:1]) + action[1:]
+}
+
+// plainReason turns a rule's message into the end of "Critical risk: ...":
+// no closing period, no "a human must approve" (that is what the message
+// is), and a lowercase first word.
+func plainReason(m string) string {
+	m = strings.TrimSpace(m)
+	if m == "" {
+		return "no rule covers this action"
+	}
+	for _, tail := range []string{"; a human must approve.", "; a human must approve", ". A human must approve.", "; a human must decide."} {
+		m = strings.TrimSuffix(m, tail)
+	}
+	m = strings.TrimSuffix(m, ".")
+	if r := []rune(m); len(r) > 1 && upper(r[0]) && !upper(r[1]) { // "The" -> "the", not "SSH" -> "sSH"
+		r[0] += 'a' - 'A'
+		m = string(r)
+	}
+	return m
+}
 
 // Purpose is the agent's stated intent, or a short description Owlid
 // builds from the action when the agent gave none.
