@@ -95,7 +95,7 @@ func runNotify(args []string, stdout, stderr io.Writer) int {
 		return save()
 
 	case args[0] == "test" && len(args) == 1:
-		channels := buildChannels(cfg, hostname())
+		channels := buildChannels(cfg, hostname(), dir)
 		if len(channels) == 0 {
 			fmt.Fprintln(stderr, "owlid notify: no channel configured; run `owlid notify setup`")
 			return ExitError

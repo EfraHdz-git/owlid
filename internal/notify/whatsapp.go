@@ -24,6 +24,9 @@ type WhatsApp struct {
 	cfg     config.WhatsApp
 	client  *http.Client
 	machine string
+	// ReviewURL, when set, links a request to the page where it is decided
+	// (the hub's /r/<id>); without it the message says what to run.
+	ReviewURL func(id string) string
 }
 
 // NewWhatsApp returns a WhatsApp notifier with defaults filled in.
@@ -46,7 +49,11 @@ func NewWhatsApp(cfg config.WhatsApp, machine string) *WhatsApp {
 // Notify sends the request summary to every recipient. It succeeds when at
 // least one recipient accepted the message.
 func (w *WhatsApp) Notify(ctx context.Context, r approval.Request) error {
-	summary := DescribeLine(r, w.machine) + ". Approve with ntfy, the hub, or: owlid approve " + r.ID
+	decide := "To approve, run on " + w.machine + ": owlid approve " + r.ID
+	if w.ReviewURL != nil {
+		decide = "Open to decide: " + w.ReviewURL(r.ID)
+	}
+	summary := PhoneLine(r, w.machine, decide)
 	return w.sendAll(ctx, fmt.Sprintf("Owlid approval needed (%s)", r.Hit.Tier), summary)
 }
 

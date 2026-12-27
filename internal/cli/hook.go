@@ -28,6 +28,7 @@ import (
 	"github.com/EfraHdz-git/owlid/internal/daemon"
 	"github.com/EfraHdz-git/owlid/internal/event"
 	"github.com/EfraHdz-git/owlid/internal/gateway"
+	"github.com/EfraHdz-git/owlid/internal/hubclient"
 	"github.com/EfraHdz-git/owlid/internal/ipc"
 	"github.com/EfraHdz-git/owlid/internal/notify"
 	"github.com/EfraHdz-git/owlid/internal/paths"
@@ -260,7 +261,7 @@ func enableNotifier(ctx context.Context, d *daemon.Daemon, dir string, store *au
 	}
 	d.SetPresence(presence.System(), cfg.Away())
 	d.SetPromptIdle(cfg.Prompt())
-	channels := buildChannels(cfg, d.Machine())
+	channels := buildChannels(cfg, d.Machine(), dir)
 	if h, ok := hubChannel(ctx, d, dir, store, log); ok {
 		channels = append(channels, h)
 	}
@@ -284,13 +285,18 @@ func enableNotifier(ctx context.Context, d *daemon.Daemon, dir string, store *au
 	log.Info("remote approvals enabled", "notifiers", channels.Names(), "hold", cfg.Hold())
 }
 
-func buildChannels(cfg *config.Config, machine string) notify.Multi {
+func buildChannels(cfg *config.Config, machine, dir string) notify.Multi {
 	var m notify.Multi
 	if cfg.Ntfy != nil {
 		m = append(m, notify.Named{Name: "ntfy", Channel: notify.NewNtfy(*cfg.Ntfy, machine)})
 	}
 	if cfg.WhatsApp != nil {
-		m = append(m, notify.Named{Name: "whatsapp", Channel: notify.NewWhatsApp(*cfg.WhatsApp, machine)})
+		wa := notify.NewWhatsApp(*cfg.WhatsApp, machine)
+		if link, err := hubclient.Load(dir); err == nil && link != nil && link.URL != "" {
+			base := strings.TrimRight(link.URL, "/")
+			wa.ReviewURL = func(id string) string { return base + "/r/" + id }
+		}
+		m = append(m, notify.Named{Name: "whatsapp", Channel: wa})
 	}
 	return m
 }

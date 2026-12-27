@@ -46,3 +46,25 @@ func TestPlainWords(t *testing.T) {
 		t.Errorf("intent not clipped: %d", len(r.ToolCall.Intent))
 	}
 }
+
+func TestPhoneLine(t *testing.T) {
+	r := approval.Request{ID: "01a2b8cc", ToolCall: event.ToolCall{Agent: event.AgentClaudeCode, Tool: "Bash", Kind: event.KindShell,
+		Cwd: "C:/Users/me/CleanRepos/TradeLab", Normalized: event.Normalized{Command: `cd "C:/x/studio" && /c/py.exe - <<'EOF'` + "\nprint(1)\nEOF"}},
+		Hit: policy.Hit{RuleID: "secrets.shell_use", Tier: event.TierCritical,
+			Message: "The command uses a secrets file (for example an SSH key or .env); a human must approve."}}
+	r.ToolCall.SetIntent("Protect merge approvals and add credential read denials")
+	got := PhoneLine(r, "CodetrendLap", "Open to decide: https://hub/r/01a2b8cc")
+	want := "Claude Code in TradeLab wants to: Protect merge approvals and add credential read denials. " +
+		"Critical risk: the command uses a secrets file (for example an SSH key or .env). Open to decide: https://hub/r/01a2b8cc"
+	if got != want {
+		t.Errorf("phone line:\n got %q\nwant %q", got, want)
+	}
+	r.ToolCall.Intent = ""
+	r.ToolCall.Normalized.Command = "curl -s https://x/app | grep nav"
+	if got := PhoneLine(r, "laptop", ""); !strings.Contains(got, "wants to run curl and grep; writes no files.") {
+		t.Errorf("without intent: %q", got)
+	}
+	if strings.Contains(got, "secrets.shell_use") || strings.Contains(got, "<<'EOF'") {
+		t.Errorf("jargon in the phone line: %q", got)
+	}
+}
