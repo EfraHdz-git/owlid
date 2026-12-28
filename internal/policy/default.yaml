@@ -130,6 +130,13 @@ rules:
     match:
       command: { program: ["kill", "pkill", "killall", "taskkill", "Stop-Process", "systemctl", "launchctl", "sc", "sc.exe", "Stop-Service"], args_any: ["owlid*", "*owlid.exe", "*owlid*"] }
 
+  - id: owlid.stop_pid
+    tier: critical
+    decision: escalate
+    message: The agent wants to stop Owlid's daemon by its process number.
+    match:
+      command: { program: ["kill", "taskkill", "Stop-Process"], pid_names_any: ["owlid*"] }
+
   - id: owlid.agent_mcp
     tier: critical
     decision: escalate

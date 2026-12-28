@@ -19,6 +19,12 @@ var readOnlyPrograms = map[string]bool{
 	"rg": true, "ag": true, "ls": true, "stat": true, "wc": true, "file": true, "diff": true, "jq": true, "yq": true,
 	"type": true, "Get-Content": true, "gc": true, "Select-String": true, "sls": true, "Get-Item": true,
 	"Get-ChildItem": true, "dir": true, "test": true, "[": true, "cmp": true, "md5sum": true, "sha256sum": true,
+	"sha1sum": true, "shasum": true,
+	// PowerShell cmdlets the analyzer does not translate keep their name.
+	"get-filehash": true, "test-path": true, "resolve-path": true, "get-item": true, "get-itemproperty": true,
+	"get-childitem": true, "select-string": true, "get-acl": true, "format-table": true, "format-list": true,
+	"select-object": true, "measure-object": true, "sort-object": true, "where-object": true, "write-output": true,
+	"out-string": true, "convertfrom-json": true, "get-date": true, "get-process": true,
 }
 
 // readOnly reports whether a command only reads.

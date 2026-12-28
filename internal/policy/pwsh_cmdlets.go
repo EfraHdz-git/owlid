@@ -61,7 +61,7 @@ var psSpecs = map[string]psSpec{
 		valued: s("uri", "method", "body", "headers", "contenttype", "credential", "timeoutsec"), readP: s("infile"), writeP: s("outfile"), pos: "none"},
 	"invoke-restmethod": {program: "curl", switches: s("usebasicparsing", "usedefaultcredentials"),
 		valued: s("uri", "method", "body", "headers", "contenttype", "credential", "timeoutsec"), readP: s("infile"), writeP: s("outfile"), pos: "none"},
-	"stop-process":     {program: "kill", switches: s("force", "passthru"), valued: s("id", "name"), pos: "none"},
+	"stop-process":     {program: "kill", switches: s("force", "passthru"), valued: s("id", "name", "inputobject"), pos: "none"},
 	"set-location":     {program: "cd", valued: s("path", "literalpath"), pos: "none"},
 	"push-location":    {program: "cd", valued: s("path", "literalpath"), pos: "none"},
 	"write-output":     {program: "echo", pos: "none"},
@@ -131,6 +131,16 @@ func (p *psAnalyzer) translate(name string, toks []psToken, text string) Command
 		}
 	}
 	p.positional(&c, spec, sw, pos)
+	if lname == "stop-process" {
+		// The process to stop is the command's target: -Name and -Id values
+		// are what rules match (owlid.stop), and with none given the process
+		// comes from the pipeline (Get-Process owlid | Stop-Process).
+		targets := append(append(append([]Arg{}, vals["name"]...), vals["id"]...), vals["inputobject"]...)
+		if len(targets) == 0 && len(pos) == 0 {
+			targets = []Arg{{Pattern: "*", Unknown: true}}
+		}
+		c.Args = append(c.Args, targets...)
+	}
 	if lname == "get-childitem" && contains(sw, "recurse") && p.pipedNext {
 		// gci -Recurse | Select-String: the pipeline reads every file in the tree.
 		roots := append(append(vals["path"], vals["literalpath"]...), pos...)
