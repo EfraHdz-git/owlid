@@ -142,6 +142,11 @@ type CommandMatch struct {
 	Subcommand []string `yaml:"subcommand,omitempty"` // first non-flag argument
 	FlagsAny   []string `yaml:"flags_any,omitempty"`  // short (r) or long (recursive) flag names
 	ArgsAny    []string `yaml:"args_any,omitempty"`   // globs on individual arguments
+	// PidNamesAny matches when a process-number argument ("kill 31292",
+	// "taskkill /PID 31292") belongs, right now, to a program whose name
+	// matches one of these globs. A number whose program cannot be looked
+	// up on this system counts as a possible match for restrictive rules.
+	PidNamesAny []string `yaml:"pid_names_any,omitempty"`
 }
 
 // Policy is the merged, validated result of all layers.

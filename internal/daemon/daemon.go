@@ -358,14 +358,14 @@ func (d *Daemon) decide(ctx context.Context, tc *event.ToolCall) event.Decision 
 	// go to remote approvers when there are any, whatever this machine's
 	// presence says.
 	if !d.remote || (tc.Principal == nil && !d.effective().remoteFirst()) {
-		return d.atDesk(dec, tc, v.Hit)
+		return d.atDesk(ctx, dec, tc, v.Hit)
 	}
 
 	req, out, back, err := d.escalateRemote(ctx, tc, v.Hit)
 	switch {
 	case back:
 		d.log.Info("user is back; request moved from remote to desk", "id", req.ID)
-		dec = d.atDesk(dec, tc, v.Hit)
+		dec = d.atDesk(ctx, dec, tc, v.Hit)
 		dec.Reason = "Welcome back. " + dec.Reason
 		return dec
 	case err != nil:
@@ -405,11 +405,49 @@ func approved(dec event.Decision, res approval.Resolution) event.Decision {
 
 // atDesk answers an escalation while the user is at the machine: the agent's
 // native prompt, or a local park for agents that have none.
-func (d *Daemon) atDesk(dec event.Decision, tc *event.ToolCall, h policy.Hit) event.Decision {
+func (d *Daemon) atDesk(ctx context.Context, dec event.Decision, tc *event.ToolCall, h policy.Hit) event.Decision {
 	if tc.NativePrompt() {
 		return dec
 	}
+	if d.hub != nil && needsPasskey(h.Tier) {
+		// Parked here it could never be approved: this machine refuses what
+		// needs a passkey (Resolve), and the hub would not know about it.
+		return d.parkOnHub(ctx, dec, tc, h)
+	}
 	return parkLocally(dec, d.approvals.Park(tc, h), h)
+}
+
+// needsPasskey reports whether, on a machine linked to a hub, only a
+// person's passkey on the hub may approve a request of this tier (the same
+// line Resolve draws for local surfaces).
+func needsPasskey(t event.Tier) bool { return t == event.TierHigh || t == event.TierCritical }
+
+// parkOnHub sends an escalation the developer must approve with their
+// passkey to the hub, as their own request, and parks it: the agent is told
+// where it waits and retries once it is approved.
+func (d *Daemon) parkOnHub(ctx context.Context, dec event.Decision, tc *event.ToolCall, h policy.Hit) event.Decision {
+	dec.Surface = ""
+	req, out, err := d.approvals.EscalateVia(ctx, tc, h, min(agentHold, d.hold), d.hub)
+	switch {
+	case err != nil:
+		d.log.Error("hub unreachable; request parked on this machine", "id", req.ID, "err", err)
+		return parkLocally(dec, d.approvals.Park(tc, h), h)
+	case out.Parked:
+		if p, ok := d.hub.(interface {
+			Park(context.Context, string) error
+		}); ok {
+			go func() { _ = p.Park(context.WithoutCancel(ctx), req.ID) }()
+		}
+		dec.Outcome = event.OutcomePark
+		dec.Reason = fmt.Sprintf("Owlid: %s (%s, tier %s). It needs the user's passkey and is waiting on the Owlid hub as request %s (%s/r/%s). "+
+			"Stop and tell the user; once they approve it, retry exactly the same action once.", message(h), ruleName(h), h.Tier, req.ID, d.hub.URL(), req.ID)
+		return dec
+	case out.Approved:
+		return approved(dec, out.Resolution)
+	}
+	dec.Outcome, dec.DecidedBy, dec.Surface = event.OutcomeDeny, decidedBy(out.By), out.Surface
+	dec.Reason = "Owlid: denied by " + out.By
+	return dec
 }
 
 // toDecision maps a policy verdict to what the agent is told when no remote

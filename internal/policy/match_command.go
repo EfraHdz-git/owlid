@@ -37,7 +37,41 @@ func (cm *CommandMatch) matches(c *Command, d Decision) bool {
 			return false
 		}
 	}
+	if len(cm.PidNamesAny) > 0 && !pidNamesMatch(c.Args, cm.PidNamesAny, restrictive) {
+		return false
+	}
 	return true
+}
+
+// pidNamesMatch looks up the programs behind a command's process numbers.
+func pidNamesMatch(args []Arg, globs []string, restrictive bool) bool {
+	for _, a := range args {
+		if !a.exact() || a.Value == "" || !isPID(a.Value) {
+			continue
+		}
+		name, ok := processName(a.Value)
+		switch {
+		case !ok:
+			if restrictive {
+				return true // cannot tell which program it is
+			}
+		case name != "" && slices.ContainsFunc(globs, func(g string) bool { return globFold(g, name) }):
+			return true
+		}
+	}
+	return false
+}
+
+func isPID(v string) bool {
+	if len(v) == 0 || len(v) > 10 {
+		return false
+	}
+	for _, r := range v {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return v != "0"
 }
 
 // Options that come before a subcommand and take the next argument as
